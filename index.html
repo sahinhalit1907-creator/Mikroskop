@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Elektron Mikroskobu Simülatörü (SEM ve TEM)</title>
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--line:#2b333d;--tx:#d6dde6;--mut:#8b96a3;--acc:#3ddc97;--acc2:#58a6ff;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 "Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;padding:14px;max-width:1280px;margin:auto}
+@media(max-width:860px){.app{grid-template-columns:1fr;padding:10px}}
+.scope,.console{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.bar{display:flex;flex-wrap:wrap;gap:6px 18px;font:12px ui-monospace,Menlo,Consolas,monospace;color:var(--acc);padding:4px 2px}
+.bar span{white-space:nowrap}
+.frame{background:#000;border:2px solid #323b47;border-radius:6px;box-shadow:inset 0 0 30px #000;overflow:hidden;touch-action:none}
+canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;cursor:grab;max-width:100%}
+canvas:active{cursor:grabbing}
+#note{margin:6px 2px 0;color:var(--mut);font-size:12.5px}
+.quick{display:none;grid-template-columns:1fr 1fr;gap:2px 12px;margin-top:6px}
+.quick .row{margin:2px 0}
+@media(max-width:860px){.scope{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;padding:8px}.quick{display:grid}#note{display:none}.frame{display:flex;justify-content:center}canvas{width:auto;max-width:100%;max-height:34vh}.bar{font-size:11px;gap:2px 10px}}
+.console h2{font-size:13px;margin:14px 0 6px;color:var(--mut);font-weight:600;border-bottom:1px solid var(--line);padding-bottom:4px}
+.console h2:first-child{margin-top:0}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+button,select{background:#21262d;color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:7px 10px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:var(--acc2)}
+button.on{background:#12382a;border-color:var(--acc);color:var(--acc)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+select{width:100%}
+.row{margin:8px 0 2px}
+.row label{display:flex;justify-content:space-between;font-size:12.5px;color:var(--tx)}
+.row output{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.grow{flex:1}
+#snap{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:16px;z-index:20}
+#snap img{max-width:100%;max-height:75vh;border:1px solid var(--line)}
+</style></head><body>
+<div class="app">
+<section class="scope">
+ <div class="bar"><span id="iMode"></span><span id="iKv"></span><span id="iMag"></span><span id="iPos"></span></div>
+ <div class="frame"><canvas id="view" width="800" height="600" aria-label="Mikroskop görüntü monitörü"></canvas></div>
+ <div class="bar"><span id="iScale"></span><span id="iFov"></span><span id="iSharp"></span></div>
+ <div class="quick">
+ <div class="row"><label for="qmag"><span>Büyütme</span><output id="q_mag"></output></label><input type="range" id="qmag" min="0" max="1000" value="0"></div>
+ <div class="row"><label for="qfocus"><span>Odak</span><output id="q_focus"></output></label><input type="range" id="qfocus" min="0" max="100" step="1" value="50"></div>
+ <div class="row"><label for="qfine"><span>İnce odak</span><output id="q_fine"></output></label><input type="range" id="qfine" min="-10" max="10" step="0.1" value="0"></div>
+ <div class="row"><button class="on" id="qauto" style="width:100%">Otomatik odak: Açık</button></div>
+</div>
+<p id="note"></p>
+</section>
+<aside class="console">
+ <h2>Mod</h2>
+ <div class="seg"><button class="grow on" data-mode="SEM">SEM</button><button class="grow" data-mode="TEM">TEM</button></div>
+ <div class="row"><select id="cmap"><option value="gray">Monochrome Gray</option><option value="green">Phosphor Green</option><option value="fc">False-Color Bio</option><option value="true">Gerçek Renk</option></select></div>
+ <h2>Örnek</h2>
+ <select id="spec"><option value="live">Canlı: gölet damlası</option><option value="live2">Canlı: saman infüzyonu</option><option value="live3">Canlı: deniz planktonu</option><option value="live4">Canlı: bataklık suyu</option><option value="para">Paramecium caudatum</option><option value="bac">Bakteri ve biyofilm kolonisi</option><option value="pollen">Polen tanesi</option><option value="diatom">Diyatom (silis kabuk)</option><option value="euglena">Euglena (kamçılı alg)</option><option value="rbc">Kırmızı kan hücreleri</option><option value="virus">Taçlı virüs partikülleri</option><option value="yeast">Maya hücresi</option><option value="asper">Aspergillus küfü</option><option value="onion">Soğan zarı (bitki epidermisi)</option><option value="elodea">Elodea yaprağı (kloroplast)</option><option value="epi">Epitel hücreleri</option><option value="petri">Petri kabı kolonileri</option><optgroup label="Bitki ve küf"><option value="leaf">Yaprak damar ağı</option><option value="stoma">Stoma (yaprak gözenekleri)</option><option value="rhizo">Rhizopus küfü (sporangium)</option><option value="hyph">Septalı hifler ve sporlar</option></optgroup><optgroup label="Hücre içi (TEM)"><option value="golgi">Golgi aygıtı ve organeller</option></optgroup><optgroup label="Canlı (hareketli)"><option value="maggot">Sinek larvası (kurtçuk)</option><option value="tard">Tardigrad (su ayısı)</option><option value="polyp">Hidroid polip dokunaçları</option><option value="trich">Trichodina siliyatı</option><option value="cocco">Kokolitofor (dönen plankton)</option></optgroup><optgroup label="Kabuk, kesit ve doku"><option value="arach">Arachnoidiscus diyatomu</option><option value="sand">Mikro kum taneleri</option><option value="stem">Bitki gövdesi kesiti (floresan)</option><option value="vtem">Virüslü hücre kesiti (TEM)</option></optgroup><optgroup label="Böcekler"><option value="anthead">Karınca başı</option><option value="mwing">Sivrisinek kanadı</option><option value="flyeye">Sinek başı ve bileşik gözler</option><option value="bfly">Kelebek kanadı pulları</option></optgroup></select>
+ <h2>Büyütme</h2>
+ <div class="row"><label><span>Büyütme</span><output id="o_mag"></output></label><input type="range" id="mag" min="0" max="1000" value="0"></div>
+ <div class="seg" id="quick"></div>
+ <h2>Odak ve görüntü</h2><div class="seg"><button class="grow on" id="auto">Otomatik odak: Açık</button></div><div id="sl"></div>
+ <h2>Sahne</h2>
+ <div class="seg"><button class="grow" id="center">Merkeze al</button><button class="grow" id="mask">Mercek maskesi</button><button class="grow" id="follow">Canlıyı takip et</button><button class="grow" id="azoom">Otomatik yakınlaşma: Kapalı</button><button class="grow" id="shot">Snapshot (PNG)</button></div>
+ <p style="color:var(--mut);font-size:12px;margin:8px 0 0">Sürükleyerek tabla (X/Y) hareketi, fare tekerleği ile yakınlaştırma. Netlik göstergesini yüzde 100 yapmak için odak değerini 50 civarında arayın.</p>
+</aside>
+</div>
+<div id="snap"><img id="snapImg" alt="Snapshot"><div class="seg"><button id="snapClose">Kapat</button></div><span style="color:var(--mut);font-size:12px">İndirme çalışmazsa görüntüye uzun basarak kaydedin.</span></div>
+<script>
+"use strict";
+/* ---------- Yardımcılar ---------- */
+const $=s=>document.querySelector(s);
+const MOB=matchMedia("(max-width:860px)").matches,W=MOB?280:400,H=MOB?210:300,DW=800,DH=600;               // simülasyon ve ekran çözünürlüğü
+const cl=(x,a=0,b=1)=>x<a?a:x>b?b:x;
+const sm=(a,b,x)=>{x=cl((x-a)/(b-a));return x*x*(3-2*x)};
+const lod=(f,px)=>sm(.7,2.5,f/px);              // LOD: özellik boyutu (µm) piksele göre çözünür mü?
+function hash(a,b){let n=(a*374761393+b*668265263)|0;n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)/4294967296}
+function vn(x,y){const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
+ const a=hash(ix,iy),b=hash(ix+1,iy),c=hash(ix,iy+1),d=hash(ix+1,iy+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
+const fbm=(x,y)=>.55*vn(x,y)+.3*vn(x*2.1+5,y*2.1+3)+.15*vn(x*4.3+9,y*4.3+1);
+const hexp=(x,y,p)=>{const k=6.283/p;return(Math.cos(k*x)+Math.cos(k*(x*.5+y*.866))+Math.cos(k*(x*.5-y*.866))+1.5)/4.5};
+
+/* ---------- Örnek modelleri: (x,y) µm → yükseklik oh, elektron yoğunluğu ot ---------- */
+let oh=0,ot=0,omat=0;          // omat: malzeme (Gerçek Renk paleti için)
+// 1) Paramecium
+const PA=90,PB=27,PC=Math.cos(-.5),PS=Math.sin(-.5);
+const FV=[[-.55,.35,6],[-.3,-.4,5],[.15,.5,7],[.45,.25,5.5],[.7,-.3,6.5],[.3,-.55,4.5],[-.1,.05,4]];
+const pw=u=>PB*Math.sqrt(Math.max(0,1-u*u))*(1+.22*u);
+function para(x,y,px){
+ const u=(x*PC+y*PS)/PA,v=-x*PS+y*PC,ax=u*PA;
+ if(Math.abs(u)>=1){oh=0;ot=0;return}
+ const w=pw(u),d=w-Math.abs(v),cov=cl(d/px+.5);
+ if(cov<=0){oh=0;ot=0;return}
+ const r=Math.abs(v)/w,dome=Math.sqrt(Math.max(0,1-r*r));
+ // SEM: pelikül alveolleri (altıgen doku), oral oluk
+ const g=Math.exp(-Math.pow(v+.3*w,2)/13.5)*sm(-.7,-.5,u)*(1-sm(0,.2,u));
+ oh=cl(cov*(dome*.85+.1*hexp(ax,v,3.2)*lod(3.2,px)*dome-.28*g+.03*fbm(x/1.5,y/1.5)));
+ // TEM: zar, çekirdekler, vakuoller, granüller
+ let t=.22+.1*fbm(x/6,y/6);
+ t+=.5*Math.exp(-Math.pow(d/Math.max(1.3,px*1.2),2));                 // pelikül sınırı
+ const e=Math.pow((ax-2)/15,2)+Math.pow((v-1)/9.5,2);                    // makronükleus
+ t+=(1-sm(.8,1,e))*(.42+.2*fbm(x*1.2,y*1.2));
+ const mx=ax-16,my=v+10;t+=.5*(1-sm(.6,1,(mx*mx+my*my)/12));            // mikronükleus
+ for(const s of[-.62,.62]){                                               // kontraktil vakuol + kanallar
+  const dx=ax-s*PA,rr=Math.hypot(dx,v);
+  t-=.2*(1-sm(6,7.5,rr));t+=.25*Math.exp(-Math.pow((rr-7.2)/Math.max(.9,px),2));
+  t-=.18*Math.pow(Math.abs(Math.cos(3*Math.atan2(v,dx)+.5)),30)*sm(7,9,rr)*(1-sm(17,21,rr));}
+ for(const f of FV){                                                      // besin vakuolleri
+  const fx=f[0]*PA,fy=f[1]*PB*Math.sqrt(1-f[0]*f[0])*.8,rr=Math.hypot(ax-fx,v-fy);
+  t+=.35*Math.exp(-Math.pow((rr-f[2])/Math.max(.8,px),2))+.12*(1-sm(f[2]-1,f[2],rr))*(.5+fbm(x*.6,y*.6));}
+ t+=(vn(x*3,y*3)-.5)*.2*lod(.35,px)+(vn(x*12+7,y*12)-.5)*.14*lod(.08,px);
+ ot=Math.max(0,t)*cov*(.4+.6*dome);
+}
+// 2) Bakteri ve biyofilm
+function bac(x,y,px){
+ const T=4,bx=Math.floor(x/T),by=Math.floor(y/T),eps=fbm(x/2.2,y/2.2);
+ let h=.1+.18*eps+.05*(vn(x*5,y*5)-.5)*lod(.3,px),t=.06+.05*eps;
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+  const a0=bx+i,b0=by+j,r1=hash(a0,b0),r2=hash(a0+17,b0+3),r3=hash(a0+5,b0+29),r4=hash(a0+41,b0+7);
+  const cx=(a0+.15+.7*r1)*T,cy=(b0+.15+.7*r2)*T,an=r3*3.1416,coc=r4<.3,L=coc?0:.35+.65*r4,rad=coc?.6:.45;
+  const dx=x-cx,dy=y-cy,ca=Math.cos(an),sa=Math.sin(an),pr=cl(dx*ca+dy*sa,-L,L);
+  const ex=dx-pr*ca,ey=dy-pr*sa,dd=Math.hypot(ex,ey)-rad,cov=cl(-dd/px+.5);
+  if(cov>0){
+   const dep=cl(-dd/rad),dm=Math.sqrt(1-(1-dep)*(1-dep));
+   h=Math.max(h,(.3+.7*dm)*cov*(1+.08*(vn(x*6,y*6)-.5)*lod(.25,px)));
+   const wall=Math.exp(-Math.pow((dd+.06)/Math.max(.07,px*.8),2)),nuc=.25*sm(.45,.7,vn(dx*2.5+r1*9,dy*2.5));
+   t=Math.max(t,(.28+.35*wall+nuc+(vn(x*14,y*14)-.5)*.12*lod(.07,px))*cov);}
+ }
+ oh=cl(h);ot=t;
+}
+// 3) Polen tanesi
+function pollen(x,y,px){
+ const R=16,rr=Math.hypot(x,y),r=rr/R,cov=cl((R-rr)/px+.5);
+ const bg=.08+.1*fbm(x/3,y/3);
+ if(cov<=0){oh=bg;ot=.03;return}
+ const dome=Math.sqrt(Math.max(0,1-r*r)),T=2.4,bx=Math.floor(x/T),by=Math.floor(y/T);
+ const sx=(bx+.5+.3*(hash(bx,by)-.5))*T,sy=(by+.5+.3*(hash(bx+9,by)-.5))*T;
+ const sp=Math.max(0,1-Math.hypot(x-sx,y-sy)/.65)*.22*lod(.8,px)*(.4+dome);   // dikenler (ekzin)
+ let pore=0;
+ for(const p of[[.45,.25],[-.5,.1],[.05,-.55]]){const pd=Math.hypot(x-p[0]*R,y-p[1]*R);pore=Math.max(pore,1-sm(3.2,4.2,pd))}
+ oh=cl(bg*(1-cov)+cov*(dome*.78+sp+.06*hexp(x,y,1.6)*lod(1.6,px)-.25*pore*dome));
+ // TEM: ekzin/intin katmanları, çekirdek, vakuol
+ const ang=Math.atan2(y,x);
+ let t=.18+.1*fbm(x/2,y/2)*(1-sm(.8,.86,r));
+ t+=.55*sm(.84,.88,r)*(1-sm(.985,1,r))*(1+.2*Math.cos(ang*48)*lod(1,px))*(1-.5*pore);
+ t+=.3*sm(.76,.8,r)*(1-sm(.84,.86,r));
+ const nx=(x+.2*R)/(.3*R),ny=(y-.1*R)/(.3*R);t+=.3*(1-sm(.85,1,nx*nx+ny*ny));
+ const vx=(x-.3*R)/(.17*R),vy=(y+.25*R)/(.17*R);t-=.1*(1-sm(.8,1,vx*vx+vy*vy));
+ t+=(vn(x*5,y*5)-.5)*.1*lod(.2,px)*(1-sm(.8,.86,r));
+ ot=Math.max(0,t)*cov;
+}
+// 4) Diyatom
+const DA=42,DB=11.5,DC=Math.cos(.35),DS=Math.sin(.35);
+function diatom(x,y,px){
+ const u=(x*DC+y*DS)/DA,v=-x*DS+y*DC,ax=u*DA;
+ if(Math.abs(u)>=1){oh=.05;ot=.03;return}
+ const w=DB*Math.sqrt(1-Math.pow(Math.abs(u),2.4)),d=w-Math.abs(v),cov=cl(d/px+.5);
+ if(cov<=0){oh=.05;ot=.03;return}
+ const r=Math.abs(v)/w,dome=Math.pow(Math.max(0,1-r*r),.35);
+ const s=.5+.5*Math.cos(6.283*ax/1.1),pit=.5+.5*Math.cos(6.283*v/1.1);       // striae/areolalar
+ const pat=1-(.6*Math.pow(s*pit,1.5))*lod(1.1,px);
+ const raphe=Math.exp(-v*v/.5)*(1-sm(.88,.95,Math.abs(u)));
+ oh=cl(.05*(1-cov)+cov*(dome*(.75+.25*pat)-.25*raphe));
+ let t=.1+.5*Math.exp(-Math.pow(d/Math.max(1.4,px),2))+.12*(1-pat);
+ for(const sv of[-1,1]){const e=Math.pow(ax/(DA*.62),2)+Math.pow((v-sv*6)/4.2,2);t+=.3*(1-sm(.7,1,e))*(.8+.4*vn(x*.9,y*.9))}  // kloroplast
+ t+=.25*(1-sm(.6,1,Math.pow(ax/5,2)+Math.pow(v/3.5,2)));                    // çekirdek
+ for(const s of[-1,1])t-=.08*(1-sm(.6,1,Math.pow((ax-s*30)/6,2)+Math.pow(v/5,2)));  // uç vakuolleri
+ ot=Math.max(0,t)*cov*(.5+.5*dome);
+}
+// 5) Öglena (Euglena): kloroplastlı, kamçılı tek hücre
+const EA=50,EB=9,EC=Math.cos(.6),ES=Math.sin(.6);
+function euglena(x,y,px){
+ const u=(x*EC+y*ES)/EA,v=-x*ES+y*EC,ax=u*EA;
+ if(Math.abs(u)>=1){oh=0;ot=0;return}
+ const w=EB*Math.sqrt(1-u*u)*(u>0?1-.55*u:1),d=w-Math.abs(v),cov=cl(d/px+.5);
+ if(cov<=0){oh=0;ot=0;return}
+ const r=Math.abs(v)/w,dome=Math.sqrt(Math.max(0,1-r*r)),st=.5+.5*Math.cos(6.283*(v/.8+u*3));
+ oh=cl(cov*dome*(.85+.12*st*lod(.8,px)+.04*fbm(x,y)));
+ let t=.2+.08*fbm(x/4,y/4)+.45*Math.exp(-Math.pow(d/Math.max(1.1,px*1.2),2));
+ const gx=Math.floor(ax/3.6),gy=Math.floor(v/3.6),cx=(gx+.5+.3*(hash(gx,gy)-.5))*3.6,cy=(gy+.5+.3*(hash(gx+7,gy)-.5))*3.6;
+ t+=.3*(1-sm(1.2,1.7,Math.hypot(ax-cx,v-cy)))*(1-sm(.85,1,r));                 // kloroplast diskleri
+ t+=.4*(1-sm(.7,1,Math.pow((ax-10)/6.5,2)+Math.pow(v/4.5,2)));                  // çekirdek
+ t+=.5*(1-sm(.6,1,Math.pow((ax+34)/1.4,2)+Math.pow((v-3)/1.2,2)));              // göz lekesi
+ t-=.12*(1-sm(.6,1,Math.pow((ax+43)/4,2)+Math.pow(v/3,2)));                     // rezervuar
+ t+=(vn(x*4,y*4)-.5)*.14*lod(.25,px);
+ ot=Math.max(0,t)*cov*(.4+.6*dome);
+}
+function drawFlag(t,k){                     // animasyonlu kamçı
+ const tx=-EA*EC,ty=-EA*ES,dx=-EC,dy=-ES,nx=-dy,ny=dx,c=getLut(),q=((S.mode=="TEM"?.15:.85)*255|0)*3;
+ ctx.strokeStyle=`rgb(${c[q]},${c[q+1]},${c[q+2]})`;ctx.lineWidth=Math.max(1,.9*k);ctx.lineCap="round";ctx.beginPath();
+ for(let s=0;s<=40;s++){const l=s*1.6,w=4*Math.sin(l*.22-t*.012)*Math.min(1,s/8);
+  const X=(tx+dx*l+nx*w-S.x)*k+DW/2,Y=(ty+dy*l+ny*w-S.y)*k+DH/2;s?ctx.lineTo(X,Y):ctx.moveTo(X,Y)}
+ ctx.stroke();
+}
+// 6) Kırmızı kan hücreleri (çift çukur disk)
+function rbc(x,y,px){
+ const T=9,bx=Math.floor(x/T),by=Math.floor(y/T);let h=.02,t=.02;
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+  const a=bx+i,b=by+j,cx=(a+.2+.6*hash(a,b))*T,cy=(b+.2+.6*hash(a+11,b+5))*T,R=3.4+.5*hash(a+3,b+19);
+  const rr=Math.hypot(x-cx,y-cy),cov=cl((R-rr)/px+.5);
+  if(cov>0){const q=Math.min(1,rr/R),z=Math.sqrt(1-q*q)*(.2+2*q*q-1.1*q*q*q*q)/.7;
+   h=Math.max(h,cov*z*(1+.04*(vn(x*8,y*8)-.5)*lod(.15,px)));
+   t=Math.max(t,cov*(.1+.55*z+.12*Math.exp(-Math.pow((R-rr)/Math.max(.2,px),2))));}}
+ oh=cl(h);ot=t;
+}
+// 7) Taçlı virüs partikülleri (~110 nm, yüzey dikenleri)
+function virus(x,y,px){
+ const T=.42,bx=Math.floor(x/T),by=Math.floor(y/T);let h=.03+.03*fbm(x*12,y*12),t=.04;
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+  const a=bx+i,b=by+j,cx=(a+.25+.5*hash(a,b))*T,cy=(b+.25+.5*hash(a+5,b+9))*T,R=.05;
+  const dx=x-cx,dy=y-cy,rr=Math.hypot(dx,dy),ang=Math.atan2(dy,dx);
+  const spk=rr>=R*.9?Math.pow(Math.max(0,Math.cos(ang*16+hash(a,b+2)*6)),6)*(1-sm(R*.95,R*1.4,rr)):0;
+  const cov=cl((R-rr)/px+.5),dome=Math.sqrt(Math.max(0,1-Math.pow(Math.min(1,rr/R),2)));
+  h=Math.max(h,cov*(.45+.55*dome),.6*spk);
+  t=Math.max(t,cov*.3+.45*Math.exp(-Math.pow((rr-R)/Math.max(.005,px),2))+.35*spk+.25*(1-sm(R*.2,R*.5,rr)));}
+ oh=cl(h);ot=t;
+}
+// 8) Maya hücresi (tomurcuklanan)
+function yeast(x,y,px){
+ const T=14,bx=Math.floor(x/T),by=Math.floor(y/T);let h=.03,t=.03;
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+  const a=bx+i,b=by+j,cx=(a+.3+.4*hash(a,b))*T,cy=(b+.3+.4*hash(a+3,b+8))*T,R=2.3+.7*hash(a+2,b+6),an=hash(a+9,b+1)*6.28;
+  const L=[[cx,cy,R,1],[cx+Math.cos(an)*R*1.35,cy+Math.sin(an)*R*1.35,R*.55,0]];
+  for(const c of L){
+   const rr=Math.hypot(x-c[0],y-c[1]),r=rr/c[2],cov=cl((c[2]-rr)/px+.5);
+   if(cov>0){const dome=Math.sqrt(1-Math.min(1,r)*Math.min(1,r));
+    h=Math.max(h,cov*(.2+.8*dome)*(1+.08*(fbm(x*5,y*5)-.5)));
+    const wall=.4*Math.exp(-Math.pow((c[2]-rr)/Math.max(.15,px),2)),vac=(1-sm(.35,.5,r))*c[3];
+    const nx=x-c[0]-.25*c[2],ny=y-c[1]+.1*c[2],nuc=1-sm(.5,1,(nx*nx+ny*ny)/Math.pow(.28*c[2],2));
+    t=Math.max(t,cov*(.28+wall-.12*vac+.28*nuc+(vn(x*6,y*6)-.5)*.1*lod(.15,px)));}}}
+ oh=cl(h);ot=t;
+}
+// ---- Yeni numuneler (referans görsellerden esinlenildi) ----
+let wD1=0,wD2=0,wX=0,wY=0,wI=0;
+function worley(x,y,T){                      // hücresel (Voronoi) doku: en yakın iki nokta
+ const bx=Math.floor(x/T),by=Math.floor(y/T);wD1=wD2=1e9;
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=bx+i,b=by+j,qx=(a+.15+.7*hash(a,b))*T,qy=(b+.15+.7*hash(a+7,b+3))*T,d=Math.hypot(x-qx,y-qy);
+  if(d<wD1){wD2=wD1;wD1=d;wX=qx;wY=qy;wI=hash(a+2,b+9)}else if(d<wD2)wD2=d}
+}
+// 9) Aspergillus küfü: hif ağı, konidiyofor sapı, spor başları ve spor halesi
+function asper(x,y,px){
+ const T=70,bx=Math.floor(x/T),by=Math.floor(y/T),ridge=Math.exp(-Math.pow((fbm(x/55,y/55)-.5)/.012,2));
+ let h=.04+.22*ridge,t=.05+.22*ridge+.06*fbm(x/3,y/3);
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+  const a=bx+i,b=by+j;if(hash(a+1,b+2)<.25)continue;
+  const cx=(a+.2+.6*hash(a,b))*T,cy=(b+.2+.6*hash(a+7,b+3))*T,an=hash(a+4,b+8)*6.28,Ls=26+10*hash(a+9,b);
+  const ux=Math.cos(an)*Ls,uy=Math.sin(an)*Ls,hx=cx+ux,hy=cy+uy;
+  const tt=cl(((x-cx)*ux+(y-cy)*uy)/(ux*ux+uy*uy)),sd=Math.hypot(x-cx-ux*tt,y-cy-uy*tt),stalk=cl((1.6-sd)/px+.5);
+  const hr=Math.hypot(x-hx,y-hy),HR=7.5,head=cl((HR-hr)/px+.5),dome=Math.sqrt(Math.max(0,1-Math.pow(Math.min(1,hr/HR),2)));
+  h=Math.max(h,stalk*.4,head*(.55+.45*dome)*(1+.12*(vn(x*3,y*3)-.5)*lod(.6,px)));
+  t=Math.max(t,stalk*.3,head*(.7+.2*dome)*(.85+.3*vn(x*2.5,y*2.5)));
+  if(hr>HR-1&&hr<HR+9){const g=1.8,gx=Math.floor(x/g),gy=Math.floor(y/g);
+   if(hash(gx,gy)>.45){const sc=cl((.7-Math.hypot(x-(gx+.5)*g,y-(gy+.5)*g))/px+.5)*(1-sm(HR+4,HR+9,hr));h=Math.max(h,.5*sc);t=Math.max(t,.4*sc)}}
+ }
+ oh=cl(h);ot=t;
+}
+// 10) Soğan zarı: dikdörtgen hücreler, hücre duvarı, tek çekirdek
+function onion(x,y,px){
+ const c=Math.cos(-.45),s=Math.sin(-.45),X=x*c+y*s,Y=-x*s+y*c,RH=90,CW=250;
+ const row=Math.floor(Y/RH),ry=Y-row*RH,XO=X+hash(row,1)*CW,col=Math.floor(XO/CW),rx=XO-col*CW;
+ const dw=Math.min(ry,RH-ry,rx,CW-rx),wall=Math.exp(-Math.pow(dw/Math.max(1.3,px*1.3),2));
+ const nd=Math.hypot(rx-CW*(.3+.4*hash(col,row)),ry-RH*.5),n=1-sm(8,9.5,nd);
+ ot=.12+.06*fbm(x/4,y/4)+.5*wall+.55*n+(vn(x*.9,y*.9)-.5)*.1*lod(1,px);
+ oh=cl(.25+.45*wall+.3*n+.05*fbm(x/3,y/3));
+}
+// 11) Elodea yaprağı: poligonal hücreler ve kloroplast kümeleri
+function elodea(x,y,px){
+ worley(x,y,75);const e=(wD2-wD1)*.5,wall=Math.exp(-Math.pow(e/Math.max(1.4,px*1.3),2));
+ let t=.1+.08*fbm(x/8,y/8)+.45*wall,h=.15+.45*sm(0,10,e)+.3*wall;
+ const T=6.5,gx=Math.floor(x/T),gy=Math.floor(y/T);
+ if(hash(gx,gy)>.35&&e>5&&fbm(x/25,y/25)>.45){
+  const d=Math.hypot(x-(gx+.5+.3*(hash(gx+4,gy)-.5))*T,y-(gy+.5+.3*(hash(gx,gy+4)-.5))*T),c=cl((2.4-d)/px+.5);
+  t+=.4*c;h=Math.max(h,.6*c)}
+ oh=cl(h);ot=t;
+}
+// 12) Epitel hücreleri: çok köşeli, büyük çekirdek ve nükleoller
+function epi(x,y,px){
+ worley(x,y,95);const e=(wD2-wD1)*.5,dx=x-wX,dy=y-wY,r=Math.hypot(dx,dy),R=15;
+ const body=sm(.5,2.2,e),n=1-sm(R-1.5,R,r);
+ let t=body*(.22+.12*fbm(x/5,y/5)+.07*Math.cos(r/4.5)+.25*sm(.6,.75,vn(x*.7,y*.7))*lod(1.5,px));
+ t+=.4*n+.2*Math.exp(-Math.pow((r-R)/Math.max(.8,px),2));
+ for(let k=0;k<3;k++){const an=wI*6+k*2.1;t+=.35*(1-sm(2,3.3,Math.hypot(dx-Math.cos(an)*6,dy-Math.sin(an)*6)))}
+ ot=t;oh=cl(body*(.4+.3*n)+.2*Math.exp(-Math.pow((e-1.2)/Math.max(1,px),2)));
+}
+// 13) Petri kabı: halkalı koloniler (ölçekli model, kap yarıçapı 550 µm)
+const PR=550,CO=[[0,-.45,.3],[-.55,-.05,.22],[.5,-.1,.2],[0,.05,.16],[-.2,.55,.24],[.45,.5,.19],[-.65,.5,.1],[-.35,-.65,.12]];
+function petri(x,y,px){
+ const rr=Math.hypot(x,y);
+ if(rr>PR+30){oh=0;ot=0;return}
+ let h=.05,t=.04+.02*fbm(x/30,y/30)+.3*Math.exp(-Math.pow((rr-PR)/Math.max(3,px*1.5),2));
+ for(const c of CO){
+  const dx=x-c[0]*PR,dy=y-c[1]*PR,R=c[2]*PR,r=Math.hypot(dx,dy)/R;
+  if(r<1.15){const an=Math.atan2(dy,dx),st=.5*vn(an*6+c[0]*9,r*3)+.5*vn(an*22,r*8),body=1-sm(.92,1.05,r),bub=1-sm(.2,.26,r);
+   t=Math.max(t,body*(.12+.45*Math.exp(-Math.pow((r-.45)/.22,2))*(.6+.6*st)+.15*st*sm(.5,1,r))*(1-bub));
+   h=Math.max(h,body*(.3+.4*(1-r))+.4*bub);}}
+ oh=cl(h);ot=t;
+}
+// ---- Ek numuneler: yaprak, hücre içi (TEM), küfler, stoma ve böcek yapıları ----
+let sT=0;
+function segD(x,y,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,t=cl(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1));sT=t;return Math.hypot(x-ax-dx*t,y-ay-dy*t)}
+function hairs(x,y,px,g,len,w,ang0,p){        // kıl (seta) alanı: hücre başına bir kıl, uzunluk < g
+ const gx=Math.floor(x/g),gy=Math.floor(y/g);let m=0;
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=gx+i,b=gy+j;if(hash(a+61,b)>p)continue;
+  const sx=(a+hash(a+62,b))*g,sy=(b+hash(a,b+62))*g,an=ang0+(hash(a+63,b)-.5)*1.1;
+  const d=segD(x,y,sx,sy,sx+Math.cos(an)*len,sy+Math.sin(an)*len)-w*(1-.75*sT);m=Math.max(m,cl(-d/px+.5)*(1-.3*sT))}
+ return m;
+}
+let hcX=0,hcY=0;
+function hexD(x,y,r){                        // altıgen ızgara: merkez (hcX,hcY), kenara uzaklık (1 = kenar)
+ const q=(.57735*x-y/3)/r,s=(2/3*y)/r,cy0=-q-s;let rx=Math.round(q),ry=Math.round(cy0),rz=Math.round(s);
+ const dx=Math.abs(rx-q),dy=Math.abs(ry-cy0),dz=Math.abs(rz-s);if(dx>dy&&dx>dz)rx=-ry-rz;else if(dy>dz)ry=-rx-rz;else rz=-rx-ry;
+ hcX=r*1.732*(rx+rz/2);hcY=r*1.5*rz;const ax=Math.abs(x-hcX),ay=Math.abs(y-hcY);return Math.max(ax,ax*.5+ay*.866)/(r*.866);
+}
+// 15) Yaprak damar ağı: ana damarlar, ağsı yan damarlar, alacalı yaprak dokusu, yakında epidermis hücreleri
+const LA=[0,.55,-.55,1.1,-1.1,1.7,-1.7,2.35,-2.35];
+function leaf(x,y,px){
+ x+=1067;y-=3854;let pv=0;      // merkez: iki ana damar arasındaki yaprak dokusu
+ for(let i=0;i<LA.length;i++){const a=LA[i],dx=Math.sin(a),dy=-Math.cos(a),t=x*dx+y*dy;if(t<0)continue;
+  const p=Math.abs(-x*dy+y*dx+(i?700*(vn(t/6000,i*7)-.5)*Math.min(1,t/3000):0)),w=280*Math.exp(-t/14000)+55;
+  pv=Math.max(pv,cl((w-p)/px+.5)*(.6+.4*Math.sqrt(Math.max(0,1-Math.pow(p/w,2)))))}
+ if(y>0)pv=Math.max(pv,cl((430-Math.abs(x))/px+.5));                              // yaprak sapı
+ const qx=x+1400*(fbm(x/5000,y/5000)-.5),qy=y+1400*(fbm(x/5000+4,y/5000)-.5);
+ worley(qx,qy,4200);const e2=(wD2-wD1)*.5,s2=cl((70-e2)/px+.5);
+ worley(qx+311+300*(vn(x/900,y/900)-.5),qy+97,1200);const e3=(wD2-wD1)*.5,s3=Math.exp(-Math.pow(e3/Math.max(26,px),2))*lod(50,px);
+ worley(x+53,y+771,320);const e4=(wD2-wD1)*.5,s4=Math.exp(-Math.pow(e4/Math.max(9,px),2))*lod(18,px);
+ const vein=Math.max(pv,.85*s2,.6*s3,.4*s4);
+ const green=cl(sm(.42,.62,fbm(x/2600+3,y/2600))+.9*Math.exp(-e2/600)+.6*Math.exp(-e3/130)*lod(200,px)+.3*Math.exp(-e4/30)*lod(50,px));
+ let h=.2+.55*pv+.35*s2+.2*s3+.12*s4,t=.06+.3*green+.45*vein;
+ if(px<12){worley(x,y,38);const ec=(wD2-wD1)*.5,c=lod(25,px);           // epidermis hücreleri ve stomalar
+  h+=c*(.08*sm(0,10,ec)-.1*Math.exp(-Math.pow(ec/1.5,2)));t+=c*.3*Math.exp(-Math.pow(ec/Math.max(1,px),2));
+  if(wI>.9){const sd=Math.hypot((x-wX)/9,(y-wY)/6);h+=c*(.12*(1-sm(.8,1,sd))-.2*(1-sm(.15,.3,Math.hypot((x-wX)/6,(y-wY)/1))));t+=c*.15*(1-sm(.8,1,sd))}
+  t+=(vn(x/2,y/2)-.5)*.1*lod(2,px)}
+ oh=cl(h);ot=t;
+}
+// 16) Hücre içi TEM kesiti: Golgi aygıtı, veziküller, mitokondri, granüllü ER, ribozomlar, lizozom, çekirdek
+const GM=[[-1.65,-1.35,.6,.42,.2],[-1.95,1.45,-.3,.33,.23],[-.35,2.05,1.25,.28,.19],[.25,-2.1,-.2,.36,.18]];
+const GR=[[-1.3,-.4,-.4,-.95],[.55,1.35,.1,2.25],[-.2,-1.25,.75,-1.6],[-2.3,.2,-1.7,.7],[-1.2,.75,-.6,1.5]];
+function golgi(x,y,px){
+ const mem=Math.max(.007,px*.9);
+ let t=.16+.07*fbm(x*6,y*6)+(vn(x*40,y*40)-.5)*.08*lod(.03,px);
+ const nb=1.3+.25*Math.sin(y*1.1),dn=x-nb;                                   // çekirdek zarfı ve kromatin
+ if(dn>-.05){const pore=Math.pow(Math.max(0,Math.cos(y*9)),40);
+  t+=(.42*Math.exp(-Math.pow(dn/mem,2))+.42*Math.exp(-Math.pow((dn-.045)/mem,2)))*(1-pore);
+  if(dn>.045)t+=.12+.25*Math.exp(-(dn-.045)/.13)*(1-pore)+.22*sm(.5,.75,fbm(x*5,y*5))+(vn(x*30,y*30)-.5)*.15*lod(.04,px);}
+ const ca=Math.cos(1.45),sa=Math.sin(1.45),u=x*ca+y*sa,v=-x*sa+y*ca;
+ const gr=Math.hypot(u,v-.15);                                               // Golgi çevresi veziküller
+ if(gr<1.05&&!(Math.abs(u)<.66&&v>-.36&&v<.66)){const g=.13,gx=Math.floor(x/g),gy=Math.floor(y/g);
+  if(hash(gx+3,gy)>.5){const R=.028+.025*hash(gx,gy+5),d=Math.hypot(x-(gx+.5)*g,y-(gy+.5)*g)-R;
+   t=Math.max(t,(d<0?.3:.16)+.5*Math.exp(-Math.pow(d/mem,2)))}}
+ for(let k=0;k<6;k++){const L=.6-.05*Math.abs(k-2.5),au=Math.abs(u);if(au>L+.08)continue;   // sisterna yığını
+  const vc=(k-2.5)*.115+.28*Math.pow(u/.7,2),th=.016+.035*sm(.72,1,au/L)*(.6+.8*hash(k,u>0?1:2)),d=Math.max(Math.abs(v-vc)-th,au-L);
+  if(d<.03)t=Math.max(t,(d<0?.32:.16)+.5*Math.exp(-Math.pow(d/mem,2)))}
+ for(const m of GM){const c=Math.cos(m[2]),s=Math.sin(m[2]),lx=(x-m[0])*c+(y-m[1])*s,ly=-(x-m[0])*s+(y-m[1])*c;   // mitokondri
+  const d=Math.hypot(Math.max(0,Math.abs(lx)-m[3]),ly)-m[4];if(d>.03)continue;
+  const cr=Math.pow(Math.abs(Math.cos(lx*35+.6*Math.sin(ly*20))),8)*sm(-.03,-.06,d);
+  t=Math.max(t,(d<0?.36+.3*cr:.16)+.45*Math.exp(-Math.pow(d/mem,2))+.35*Math.exp(-Math.pow((d+.02)/mem,2)))}
+ let er=1;
+ for(const r of GR){const d=segD(x,y,r[0],r[1],r[2],r[3])-.035;er=Math.min(er,d);   // granüllü ER
+  if(d<.02)t=Math.max(t,(d<0?.28:.16)+.45*Math.exp(-Math.pow(d/mem,2)))}
+ if(dn<-.05){const g=.055,gx=Math.floor(x/g),gy=Math.floor(y/g),near=er>-.01&&er<.05;      // ribozomlar
+  if(hash(gx,gy+7)>(near?.15:.93-.35*sm(.5,.7,fbm(x*3+9,y*3)))){const d=Math.hypot(x-(gx+.3+.4*hash(gx+1,gy))*g,y-(gy+.3+.4*hash(gx,gy+1))*g);
+   t+=.5*(1-sm(.009,.016,d))*lod(.015,px)}}
+ const lr=Math.hypot(x+.95,y-1.0);t=Math.max(t,(1-sm(.26,.27+px,lr))*(.75+.15*vn(x*20,y*20)));   // lizozom
+ ot=t;oh=cl(.15+.7*sm(.12,.8,t));
+}
+// 17) Rhizopus (ekmek küfü): sporangium küreleri, sporangiofor sapları, hif ağı ve besi yüzeyi
+function rhizo(x,y,px){
+ worley(x+500,y,110);const se=(wD2-wD1)*.5;
+ let h=.12+.15*sm(0,25,se)+.06*fbm(x/8,y/8),t=.08+.06*fbm(x/10,y/10);
+ const hy=Math.max(Math.exp(-Math.pow((fbm(x/90,y/90)-.5)/.012,2)),.7*Math.exp(-Math.pow((fbm(x/40+7,y/40)-.5)/.02,2)));
+ h+=.25*hy;t+=.3*hy;
+ const T=170,bx=Math.floor(x/T),by=Math.floor(y/T);let sph=0,sd=0;
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=bx+i,b=by+j;if(hash(a+1,b+2)<.35)continue;
+  const cx=(a+.25+.5*hash(a,b))*T,cy=(b+.25+.5*hash(a+7,b+3))*T,R=36+22*hash(a+3,b+9),an=hash(a+4,b+8)*6.28;
+  const dS=segD(x,y,cx,cy,cx+Math.cos(an)*(R+60),cy+Math.sin(an)*(R+60))-4.5,st=cl(-dS/px+.5);
+  if(st>0){h=Math.max(h,st*(.4+.15*Math.sqrt(Math.max(0,-dS/4.5))));t=Math.max(t,.35*st)}
+  const rr=Math.hypot(x-cx,y-cy),cov=cl((R-rr)/px+.5);
+  if(cov>0){const q=Math.min(1,rr/R),dome=Math.sqrt(1-q*q)*cov;if(dome>=sph){sph=Math.max(dome,.001);sd=hash(a+5,b+6)}}}
+ if(sph>0){worley(x,y,5.5);const bump=sm(2.6,.3,wD1)*lod(4,px),col=sd<.2;
+  h=Math.max(h,sph*(col?.45+.2*fbm(x/6,y/6):.6+.35*sph)+.14*bump*Math.min(1,sph*4));
+  t=Math.max(t,.16+.12*sph+.08*bump*Math.min(1,sph*4))}
+ oh=cl(h);ot=t;
+}
+// 18) Septalı hifler ve konidi (spor) kümeleri — ışık mikroskobu görüntüsüne benzer
+function hyph(x,y,px){
+ let t=.04+.03*fbm(x/20,y/20),h=.06+.04*fbm(x/15,y/15);
+ {const g=14,gx=Math.floor(x/g),gy=Math.floor(y/g);if(hash(gx+90,gy)>.85){const d=Math.hypot(x-(gx+.5)*g,y-(gy+.5)*g)-1.2-1.5*hash(gx,gy+90);
+  t+=.25*Math.exp(-Math.pow(d/Math.max(.3,px),2))*lod(1,px);h+=.15*cl(-d/px+.5)}}
+ const T=110,bx=Math.floor(x/T),by=Math.floor(y/T);
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let s=0;s<2;s++){const a=bx+i,b=by+j,k=s*31;
+  const cx=(a+hash(a+k,b))*T,cy=(b+hash(a,b+k))*T,an=hash(a+k+3,b+5)*3.1416,L=100,R=2.6+1.3*hash(a+k,b+9);
+  const c=Math.cos(an),sn=Math.sin(an),lx=(x-cx)*c+(y-cy)*sn,ly=-(x-cx)*sn+(y-cy)*c;if(Math.abs(lx)>L+5)continue;
+  const bend=ly-8*Math.sin(lx/45+a+s),d=Math.max(Math.abs(bend)-R,Math.abs(lx)-L);if(d>2)continue;
+  const cov=cl(-d/px+.5),wall=Math.exp(-Math.pow(d/Math.max(.45,px),2));
+  const sp=Math.pow(Math.abs(Math.cos(3.1416*(lx+hash(a,b+k)*30)/26)),60)*cov*lod(.8,px);   // septa (bölmeler)
+  const gran=sm(.62,.75,vn(lx/1.1+a*3,bend/1.1))*cov*lod(1,px);
+  h=Math.max(h,cov*(.35+.35*Math.sqrt(Math.max(0,1-Math.pow(bend/R,2)))));
+  t=Math.max(t,.12*cov+.45*wall+.4*sp+.2*gran);}
+ const C=95,ux=Math.floor(x/C),uy=Math.floor(y/C),g=7.5,gx=Math.floor(x/g),gy=Math.floor(y/g);
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=ux+i,b=uy+j;if(hash(a+50,b)<.4)continue;
+  const cx=(a+.3+.4*hash(a+51,b))*C,cy=(b+.3+.4*hash(a,b+51))*C;if(Math.hypot(x-cx,y-cy)>34)continue;
+  for(let gi=-1;gi<=1;gi++)for(let gj=-1;gj<=1;gj++){const p=gx+gi,q=gy+gj;if(hash(p,q+77)<.3)continue;
+   const ex=(p+.5+.3*(hash(p+1,q)-.5))*g,ey=(q+.5+.3*(hash(p,q+1)-.5))*g;if(Math.hypot(ex-cx,ey-cy)>27)continue;
+   const an=hash(p+9,q)*3.14,c=Math.cos(an),sn=Math.sin(an),lx=(x-ex)*c+(y-ey)*sn,ly=-(x-ex)*sn+(y-ey)*c;
+   const e=Math.hypot(lx/4.2,ly/2.7)-1,d=e*2.7,cov=cl(-d/px+.5);
+   if(cov>0||d<1.5){h=Math.max(h,cov*(.45+.4*Math.sqrt(Math.max(0,-e*2))));
+    t=Math.max(t,cov*(.5+.15*vn(lx*1.5+p,ly*1.5))+.35*Math.exp(-Math.pow(d/Math.max(.4,px),2)))}}}
+ oh=cl(h);ot=t;
+}
+// 19) Stoma: dalgalı epidermis hücreleri, kloroplastlı bekçi hücre çiftleri ve gözenek açıklığı
+function stoma(x,y,px){
+ const wx=x+18*(fbm(x/30,y/30)-.5),wy=y+18*(fbm(x/30+5,y/30)-.5);
+ worley(wx,wy,48);const e=(wD2-wD1)*.5,wall=Math.exp(-Math.pow(e/Math.max(1.1,px),2));
+ let t=.12+.05*fbm(x/6,y/6)+.45*wall,h=.3+.25*sm(0,8,e)-.15*wall;
+ const T=120,bx=Math.floor(x/T),by=Math.floor(y/T);
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=bx+i,b=by+j;if(hash(a+21,b)<.3)continue;
+  const cx=(a+.25+.5*hash(a+22,b))*T,cy=(b+.25+.5*hash(a,b+22))*T,an=-.3+.6*hash(a+23,b+1)+(hash(a,b+24)<.3?1.2:0);
+  const c=Math.cos(an),sn=Math.sin(an),lx=(x-cx)*c+(y-cy)*sn,ly=-(x-cx)*sn+(y-cy)*c,e1=Math.hypot(lx/24,ly/17);if(e1>1.2)continue;
+  const d=(e1-1)*17,cov=cl(-d/px+.5),op=.5+.5*hash(a+25,b);
+  const pe=Math.hypot(lx/13,ly/(1.2+2.4*op)),pore=1-sm(.85,1.05,pe);
+  const mid=Math.exp(-Math.pow(ly/Math.max(.6,px),2))*(1-sm(.9,1.1,Math.abs(lx)/22));
+  const g=2.4,gx=Math.floor(lx/g),gy=Math.floor(ly/g),cd=Math.hypot(lx-(gx+.5)*g,ly-(gy+.5)*g),chl=hash(gx+a*7,gy+b*3)>.35?1-sm(.55,1,cd):0;
+  const rim=Math.exp(-Math.pow((pe-1)*4/Math.max(.6,px),2));
+  const tt=(.22+.35*chl*lod(.8,px))*(1-pore)+.55*Math.exp(-Math.pow(d/Math.max(.8,px),2))+.6*rim+.25*mid*(1-pore);
+  const hh=.55+.3*Math.sqrt(Math.max(0,1-e1*e1))-.45*pore+.08*chl*lod(.8,px);
+  t=t*(1-cov)+tt*cov+.3*Math.exp(-Math.pow(d/Math.max(.8,px),2))*(1-cov);h=h*(1-cov)+hh*cov;}
+ oh=cl(h);ot=t;
+}
+// 20) Karınca başı (önden): granüllü kütikula, yanlarda çıkıntılı bileşik gözler, yukarı uzanan antenler,
+//     frontal karinalar, klipeus, mandibula çizgisi ve beyaz ağız kılları. omat: 0 kütikula, 1 kıl, 2 anten soketi parıltısı
+function anthead(x,y,px){
+ const ax=Math.abs(x);let h=.02+.02*fbm(x/80,y/80),t=.02;omat=0;
+ const hw=640-300*sm(-50,720,y)-70*sm(-200,-650,y),yy=(y-40)/680;
+ const e=Math.pow(Math.pow(ax/hw,2.6)+Math.pow(Math.abs(yy),2.6),1/2.6),d=(e-1)*Math.min(hw,680),cov=cl(-d/px+.5);
+ if(cov>0){const dome=Math.sqrt(Math.max(0,1-Math.min(1,e)*Math.min(1,e)));
+  const hd=hexD(x,y,9),gran=sm(.85,.2,hd)*lod(9,px);                 // yoğun granül doku
+  let hh=.3+.6*Math.pow(dome,.7)+.012*gran;
+  hh+=.07*Math.exp(-Math.pow(segD(ax,y,140,-600,75,-300)/18,2));                       // frontal karinalar
+  hh+=.06*Math.exp(-Math.pow(segD(ax,y,95,-200,45,170)/16,2));
+  hh-=.05*Math.exp(-Math.pow(segD(ax,y,430,-80,300,430)/20,2));                         // göz altı oluğu
+  hh-=.04*Math.exp(-Math.pow(x/10,2))*sm(-650,-450,y)*(1-sm(-320,-250,y));             // orta çizgi
+  const ce=Math.hypot(x/330,(y-260)/190);                                               // klipeus
+  hh+=.05*(1-sm(.4,1.1,ce))-.025*Math.exp(-Math.pow((ce-1)*190/18,2))-.03*Math.exp(-Math.pow(x/6,2))*(1-sm(.8,1,ce));
+  const sd=y-(470+.00045*x*x);                                                          // mandibula sınırı ve dişler
+  hh-=.1*Math.exp(-Math.pow(sd/12,2))*(1-sm(380,480,ax));
+  if(sd>0&&ax<420)hh+=-.03+.06*Math.pow(Math.max(0,Math.sin(x/16)),3)*Math.exp(-sd/35);
+  const sr=Math.hypot(ax-160,y+250);                                                    // anten soketi
+  if(sr<80){hh+=.12*Math.exp(-Math.pow((sr-60)/12,2))-.18*(1-sm(35,52,sr));if(sr<30)omat=2}
+  h=hh*cov+h*(1-cov);t=Math.max(t,cov*.6)}
+ {const er=Math.hypot(ax-590,y+280)/155,ec=cl((1-er)*155/px+.5);                       // bileşik gözler
+  if(ec>0){const ed=Math.sqrt(Math.max(0,1-er*er)),hd=hexD(x,y,8),om=Math.sqrt(Math.max(0,1-hd*hd))*lod(12,px);
+   h=Math.max(h,ec*(.75+.3*ed+.05*om));t=Math.max(t,ec*.6);if(ec>.5)omat=0}}
+ {const dd=segD(ax,y,165,-250,760,-1350),r=46-8*sT,ac=cl((r-dd)/px+.5);              // antenler
+  if(ac>0){const dm=Math.sqrt(Math.max(0,1-Math.pow(Math.min(1,dd/r),2))),hd=hexD(x*1.3,y*1.3,7);
+   h=Math.max(h,ac*(.85+.25*dm+.03*Math.sqrt(Math.max(0,1-hd*hd))*lod(8,px)));t=Math.max(t,ac*.6);if(ac>.5)omat=0}}
+ if(px<30){const g=28,gx=Math.floor(x/g),gy=Math.floor(y/g);let m=0;                   // ağız kılları
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=gx+i,b=gy+j,sx=(a+hash(a,b+5))*g,sy=(b+hash(a+5,b))*g;
+   if(!(Math.abs(sx)<210&&sy>478+.00045*sx*sx&&sy<720-Math.abs(sx)*.8)||hash(a+8,b)<.3)continue;
+   const an=1.5708+(hash(a+9,b)-.5)*1.4,dd=segD(x,y,sx,sy,sx+Math.cos(an)*45,sy+Math.sin(an)*45)-2.5*(1-.7*sT);m=Math.max(m,cl(-dd/px+.5))}
+  if(m>0){h=h*(1-m)+.95*m;t=Math.max(t,.4*m);if(m>.3)omat=1}}
+ oh=cl(h);ot=t;
+}
+// 21) Sivrisinek kanadı: damarlar, çapraz damarlar, damar pulları, kenar saçakları, mikrotrişler
+const MV=[[-.96,1,0,0,22],[-.75,.55,0,0,12],[-.55,.98,0,0,14],[-.32,.97,.55,-.2,12],[-.1,.97,.55,-.2,12],[.12,.97,0,0,12],[.3,.96,.6,.4,12],[.52,.93,.6,.4,12],[.68,.85,.35,.78,12],[.86,.75,.35,.78,12],[.95,.45,0,0,10]];
+const mW=u=>40+480*Math.pow(Math.max(0,Math.sin(3.1416*Math.pow(cl(u),.8))),.7);
+function mwing(x,y,px){
+ const u=(x+1600)/3100;let h=.04+.04*fbm(x/60,y/60),t=.01;
+ if(u<-.06||u>1.08){oh=h;ot=t;return}
+ const W=mW(u),fy=y/W,ed=(Math.abs(fy)-1)*W,memb=u>0&&u<1?cl(-ed/px+.5):0;
+ let vein=0,nd=1e9,nyv=0;
+ if(u>0&&u<1)for(const v of MV){if(u>v[1])continue;
+  let f=v[0];if(v[2]&&u<v[2]+.1)f=v[3]+(v[0]-v[3])*sm(v[2],v[2]+.1,u);
+  const yv=f*W,dd=Math.abs(y-yv);if(dd<nd){nd=dd;nyv=yv}
+  vein=Math.max(vein,cl((v[4]*.5-dd)/px+.5)*(1-sm(v[1]-.03,v[1],u)))}
+ for(const c of[[.58,-.1,.12],[.5,.12,.4],[.42,.4,.78],[.3,-.55,-.32]]){const xc=-1600+c[0]*3100,Wc=mW(c[0]);
+  if(y>c[1]*Wc&&y<c[2]*Wc)vein=Math.max(vein,cl((6-Math.abs(x-xc))/px+.5))}
+ vein*=memb;
+ let sc=0,fr=0;
+ if(px<25&&nd<75&&memb>0){const P=22,k=Math.floor(x/P),sd=y>nyv?1:-1;           // damar pulları
+  for(let q=-1;q<=1;q++){const xs=(k+q)*P+P*.5*hash(k+q,sd+5),an=.75+.3*(hash(k+q,sd)-.5);
+   const d=segD(x,y,xs,nyv,xs+Math.cos(an)*55,nyv+sd*Math.sin(an)*55)-7*Math.sin(3.1416*Math.min(1,sT*1.15+.08));sc=Math.max(sc,cl(-d/px+.5)*(.7+.3*sT))}}
+ if(px<30&&ed>-25&&ed<170&&u>.05&&u<1.03&&(fy>0||u>.75)){const P=16,k=Math.floor(x/P),sd=fy>0?1:-1;   // kenar saçakları
+  for(let q=-1;q<=1;q++){const xs=(k+q)*P,ys=sd*mW((xs+1600)/3100);
+   const d=segD(x,y,xs,ys,xs+55,ys+sd*140)-4.5*(1-.5*sT);fr=Math.max(fr,cl(-d/px+.5))}}
+ let mt=0;if(memb>0&&px<6){const g=9,gx=Math.floor(x/g),gy=Math.floor(y/g);if(hash(gx,gy+33)>.35)mt=(1-sm(.6,1.4,Math.hypot(x-(gx+.5)*g,y-(gy+.5)*g)))*lod(1,px)}
+ h=Math.max(h,memb*(.28+.05*fbm(x/80,y/80)+.15*mt));t=Math.max(t,memb*(.07+.05*mt));
+ h=Math.max(h,memb*.3+.3*vein,.62*sc,.5*fr);
+ t+=.42*vein+.3*sc+.25*fr;
+ oh=cl(h);ot=t;
+}
+// 22) Sinek başı (önden): iki büyük bileşik göz (üst-iç bölgede iri fasetler), oseller, ince antenler,
+//     koyu yüz şeridi, hortum ve sarı tüylü gövde. omat: 0 göz, 1 kütikula, 2 sarı tüy
+function flyeye(x,y,px){
+ const ax=Math.abs(x);let h=.02+.02*fbm(x/80,y/80),t=.02;omat=1;
+ const bc=Math.hypot(x/1080,(y-120)/840),bcov=cl((1-bc)*840/px+.5);                     // tüylü gövde/baş arka planı
+ if(bcov>0){const dome=Math.sqrt(Math.max(0,1-bc*bc));h=bcov*(.3+.3*dome+.06*fbm(x/25,y/25))+h*(1-bcov);t=bcov*.6;if(bcov>.5)omat=2}
+ const fy=(y+100)/560,fs=Math.pow(Math.pow(ax/215,4)+Math.pow(Math.abs(fy),4),.25);       // yüz şeridi
+ if(fs<1.05){const c=cl((1-fs)*215/px+.5),dm=Math.sqrt(Math.max(0,1-Math.min(1,fs)*Math.min(1,fs)));
+  h=h*(1-c)+c*(.5+.25*dm+.04*(fbm(x/4,y/4)-.5)*lod(4,px)-.06*Math.exp(-Math.pow(x/8,2))*sm(-200,100,y));t=Math.max(t,c*.6);if(c>.5)omat=1}
+ for(const o of[[0,-380],[-30,-338],[30,-338]]){const r=Math.hypot(x-o[0],y-o[1])/17;if(r<1){h=Math.max(h,.82+.18*Math.sqrt(1-r*r));omat=1}}   // oseller
+ {const d=segD(x,y,0,260,0,660),r=50-30*sT,c=cl((r-d)/px+.5);                            // hortum
+  if(c>0){const dm=Math.sqrt(Math.max(0,1-Math.pow(Math.min(1,d/r),2)));h=Math.max(h,c*(.55+.35*dm));t=Math.max(t,c*.6);if(c>.5)omat=1}}
+ {const d=segD(ax,y,120,230,170,420),r=26-12*sT,c=cl((r-d)/px+.5);if(c>0){h=Math.max(h,c*(.6+.2*Math.sqrt(Math.max(0,1-Math.pow(Math.min(1,d/r),2)))));if(c>.5)omat=1}}  // palpler
+ let ec=0;
+ {const er=Math.hypot((ax-615)/470,(y+60)/430);ec=cl((1-er)*430/px+.5);                  // bileşik gözler
+  if(ec>0){const dome=Math.sqrt(Math.max(0,1-er*er)),s=1+.45*sm(1,.15,Math.hypot((ax-430)/380,(y+190)/320));
+   const hd=hexD(x/s,y/s,10),lens=Math.sqrt(Math.max(0,1-Math.min(1,hd)*Math.min(1,hd))),groove=Math.exp(-Math.pow((1-hd)*8.7*s/Math.max(.6,px),2));
+   const fr=Math.min(1,Math.hypot(x/s-hcX,y/s-hcY)/9.5),hh=.62+.38*dome+(.014*(1-fr*fr)-.01*groove)*lod(7*s,px);   // yuvarlak mercek
+   h=h*(1-ec)+hh*ec;t=Math.max(t,ec*.6);if(ec>.5)omat=0}}
+ {const d=segD(ax,y,38,-300,280,-820),r=6.5-4.5*sT,c=cl((r-d)/px+.5);if(c>0){h=h*(1-c)+.85*c;if(c>.5)omat=1}}   // antenler (arista)
+ if(px<25&&bcov>0&&ec<.5){const m=hairs(x,y,px,30,55,2.6,Math.atan2(y-120,x),.8)*bcov;    // tüyler
+  if(m>0){h=h*(1-m)+.9*m;t=Math.max(t,.4*m);if(m>.3)omat=fs<1?1:2}}
+ oh=cl(h);ot=t;
+}
+// 23) Kelebek kanadı pulları: üst üste binen pul sıraları, uzunlamasına sırtlar, enine kaburgalar, renk deseni
+function bfly(x,y,px){
+ const RH=48,SW=60,r0=Math.floor(y/RH);
+ for(let r=r0-2;r<=r0;r++){const off=(r&1)*SW*.5,k0=Math.round((x-off)/SW);
+  for(let k=k0-1;k<=k0+1;k++){
+   const bx=k*SW+off+6*(hash(k,r)-.5),an=.08*(hash(k+3,r)-.5),lx0=x-bx,ly0=y-r*RH,ca=Math.cos(an),sa=Math.sin(an),lx=lx0*ca-ly0*sa,ly=lx0*sa+ly0*ca;
+   const L=105+10*hash(k,r+3);if(ly<0||ly>L+2)continue;
+   const hw=ly<8?3+5*sm(0,8,ly):8+18*Math.pow(Math.sin(1.5708*Math.min(1,(ly-8)/45)),.7),tip=L-7*Math.abs(Math.sin(lx*3.1416/(hw*.5)));
+   const d=Math.max(Math.abs(lx)-hw,ly-tip),cov=cl(-d/px+.5);if(cov<=0)continue;
+   const rid=Math.pow(.5+.5*Math.cos(6.283*lx/1.5),4)*lod(1.5,px),cr=Math.pow(.5+.5*Math.cos(6.283*ly/.75),6)*(1-rid)*lod(.75,px);
+   const lev=r0-r,pig=sm(.35,.7,fbm(bx/400,r*RH/400));
+   oh=cl(.1*(1-cov)+cov*(.35+.12*lev+.25*ly/L+.12*rid+.04*cr));
+   ot=.04*(1-cov)+cov*(.18+.3*pig+.25*rid+.1*cr+.08*(hash(k,r+9)-.5));return}}
+ oh=.08+.04*fbm(x/10,y/10);ot=.03;
+}
+// ---------- Canlandırılmış ve yeni referans numuneler ----------
+let TT=0;                                     // canlı numune zamanı (s)
+const smin=(a,b,k)=>{const h=cl(.5+.5*(b-a)/k);return b*(1-h)+a*h-k*h*(1-h)};
+// 24) Sinek larvası (kurtçuk): peristaltik dalga, dikenli segment kuşakları, başın uzayıp çekilmesi, ağız kancaları
+const MG={hx:0,hy:0,dx:0,dy:0,ext:0};
+function maggotPre(){const t=TT,nod=.12*Math.sin(t*1.3),ext=.5+.5*Math.sin(t*2.1),a=2.36+nod;
+ MG.dx=Math.cos(a);MG.dy=Math.sin(a);MG.hx=320+70*ext*.707;MG.hy=-330-70*ext*.707;MG.ext=ext}
+function maggot(x,y,px){
+ const t=TT,qx=x-MG.hx,qy=y-MG.hy,u=qx*MG.dx+qy*MG.dy,v=-qx*MG.dy+qy*MG.dx;
+ let h=.08+.03*fbm(x/90,y/90),tt=.03;omat=5;
+ const wave=Math.sin(u/420*6.283+t*3.2);                                            // baş yönünde ilerleyen peristaltik dalga
+ const R=(u<0?0:170+290*Math.sqrt(sm(0,650,u))+180*sm(650,2600,u))*(1+.045*wave*sm(300,900,u)),av=Math.abs(v);
+ if(u>-5&&av<R+2){const cov=cl((R-av)/px+.5)*cl((u+2)/px+.5),q=Math.min(1,av/Math.max(R,1)),dome=Math.sqrt(1-q*q);
+  let hh=.3+.62*dome+.02*(fbm(x/30,y/30)-.5);omat=0;
+  if(u>420){const segL=360,k=Math.round((u-430)/segL),uc=430+k*segL+28*Math.sin(t*3.2+k*1.1),du=u-uc,bw=55+12*sm(400,1500,u);   // dikenli kuşaklar
+   if(Math.abs(du)<bw+30){const band=sm(bw+10,bw-5,Math.abs(du)),g=13,gx=Math.floor(u/g),gy=Math.floor(v/g);
+    const dn=Math.hypot(u-(gx+.5+.3*(hash(gx,gy)-.5))*g,v-(gy+.5+.3*(hash(gx+3,gy)-.5))*g),den=sm(5.5,1.5,dn)*lod(6,px);
+    hh+=band*(.03+.04*den)-.03*Math.exp(-Math.pow((Math.abs(du)-bw-16)/9,2));if(band>.4)omat=1}}
+  {const cr=Math.abs(u-330);if(cr<48){hh+=.07*sm(48,10,cr);if(cr<40)omat=1}}          // başı saran yaka halkası
+  if(u<300){for(const s of[-1,1]){const ox=u-80,oy=v-s*115,orr=Math.hypot(ox,oy);     // duyu organları (anten-maksiller)
+    if(orr<72){hh=Math.max(hh,.86+.14*Math.sqrt(1-Math.pow(orr/72,2)));omat=0;const e=Math.hypot(ox+12,oy+s*8);if(e<24){hh+=.02*(1-e/24);omat=3}}}
+   const mr=Math.hypot((u-160)/70,(v+40)/48);if(mr<1){hh-=.1*(1-mr*mr);omat=4}}
+  h=hh*cov+h*(1-cov);tt=cov*.7}
+ for(const s of[-1,1]){const L=.45+.55*MG.ext,bu=150,bv=-60+s*36,mu=bu-25*L,mv=bv-100*L,tu=bu-75*L,tv=bv-170*L;   // ağız kancaları
+  let d=segD(u,v,bu,bv,mu,mv),st=sT*.5;const d2=segD(u,v,mu,mv,tu,tv);if(d2<d){d=d2;st=.5+sT*.5}
+  const r=16-11*st,c=cl((r-d)/px+.5);if(c>0){h=Math.max(h,c*(.95+.05*Math.sqrt(Math.max(0,1-d*d/(r*r)))));tt=Math.max(tt,c*.8);if(c>.4)omat=2}}
+ {const g=60,gx=Math.floor(x/g),gy=Math.floor(y/g);if(hash(gx+71,gy)>.93&&Math.hypot(x-(gx+.5)*g,y-(gy+.5)*g)<5)h+=.05}   // toz
+ oh=cl(h);ot=tt;
+}
+// 25) Hidroid polip: halkalı gövde, papilli dokunaçlar ve kıllı uzun dokunaç (su akıntısında dalgalanır)
+const PT=[[-.95,1100,48],[-.55,1250,52],[-.15,1350,55],[.2,1300,55],[.6,1150,50],[.95,1000,46]],PL=[];
+function polypPre(){PL.length=0;const t=TT;
+ for(let i=0;i<=PT.length;i++){const lng=i===PT.length,p=lng?[-.05,1700,22]:PT[i],pts=[];
+  let x=lng?-20:p[0]*120,y=230,a=-1.5708+p[0]*.55+.1*Math.sin(t*.7+i*1.7)*(lng?.6:1);const seg=p[1]/10;
+  for(let k=0;k<=10;k++){pts.push([x,y]);a+=(p[0]*.06+.05*Math.sin(t*.9+i*2.3-k*.35))*(lng?.4:1);x+=Math.cos(a)*seg;y+=Math.sin(a)*seg}
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of pts){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}
+  PL.push({pts,r:p[2],lng,b:[x0-90,x1+90,y0-90,y1+90],seg})}}
+function polyp(x,y,px){
+ let h=.03+.02*fbm(x/60,y/60),t=.02;
+ if(y>180){const hw=190+50*sm(300,1200,y)+8*Math.sin(y/40),xc=20*sm(300,1500,y),d=Math.abs(x-xc)-hw,c=cl(-d/px+.5);   // gövde
+  if(c>0){const q=Math.min(1,Math.abs(x-xc)/hw),dm=Math.sqrt(1-q*q),ring=.5+.5*Math.sin(y/13+2*fbm(x/60,y/60));
+   h=Math.max(h,c*(.3+.55*dm+.04*ring*lod(13,px)+.02*vn(x/4,y/4)*lod(4,px)));t=Math.max(t,c*.6)}}
+ {const e=Math.hypot((x-30)/70,(y-250)/30);if(e<1)h=Math.max(h,.9+.1*Math.sqrt(1-e*e))}       // plaka
+ for(const T of PL){if(x<T.b[0]||x>T.b[1]||y<T.b[2]||y>T.b[3])continue;
+  let best=1e9,bs=0;for(let k=0;k<10;k++){const p=T.pts[k],q=T.pts[k+1],d=segD(x,y,p[0],p[1],q[0],q[1]);if(d<best){best=d;bs=(k+sT)/10}}
+  const sAl=bs*T.seg*10;
+  if(T.lng){const r=T.r*(1-.3*bs),c=cl((r-best)/px+.5);
+   if(c>0){h=Math.max(h,c*(.6+.35*Math.sqrt(Math.max(0,1-best*best/(r*r)))));t=Math.max(t,c*.6)}
+   if(bs>.5&&best>r&&best<r+38){const g=7,k=Math.floor(sAl/g),hl=18+20*hash(k,7);
+    if(hash(k,9)>.25&&best<r+hl){const w=cl((1.4-Math.abs(sAl-(k+.5)*g))/px+.5);h=Math.max(h,.55*w*(1-(best-r)/hl*.5))}}}
+  else{const r=T.r*(1-.45*bs),f=Math.pow(.5+.5*Math.cos(6.283*sAl/10+(hash(Math.floor(sAl/10),3)-.5)),3)*(bs>.08?1:0),re=r+18*f,c=cl((re-best)/px+.5);
+   if(c>0){const q=Math.min(1,best/re),dm=Math.sqrt(1-q*q),bump=.5+.5*Math.cos(6.283*sAl/10)*Math.cos(6.283*best/9);
+    h=Math.max(h,c*(.55+.35*dm+.07*bump*lod(9,px)));t=Math.max(t,c*.6)}}}
+ oh=cl(h);ot=t;
+}
+// 26) Kokolitofor: kalkerli plakalarla (kokolit) kaplı küre ve trompet uçlu dikenler; suda yavaşça döner
+const CPL=[],CSP=[];
+(function(){const N=34;for(let i=0;i<N;i++){const z=1-2*(i+.5)/N,r=Math.sqrt(1-z*z),a=i*2.39996;CPL.push([r*Math.cos(a),z,r*Math.sin(a),hash(i,1)*6.28,hash(i,2),.9+.2*hash(i,3)])}
+ for(let i=0;i<14;i++){const z=1-2*(i+.5)/14,r=Math.sqrt(1-z*z),a=i*2.39996+.7;CSP.push([r*Math.cos(a),z,r*Math.sin(a)])}})();
+const CS={c:1,s:0,ox:0,oy:0,sp:[]};
+function coccoPre(){const a=TT*.12,c=Math.cos(a),s=Math.sin(a);CS.c=c;CS.s=s;CS.ox=.6*Math.sin(TT*.23);CS.oy=.5*Math.sin(TT*.17+1);
+ CS.sp=CSP.map(d=>[d[0]*c+d[2]*s,d[1],-d[0]*s+d[2]*c])}
+function cocco(x,y,px){
+ x-=CS.ox;y-=CS.oy;let h=.02,t=.02;const R=6,rr=Math.hypot(x,y),inS=rr<R;
+ if(rr<R+.3){const cov=cl((R-rr)/px+.5);
+  if(cov>0){const Z=Math.sqrt(Math.max(0,R*R-rr*rr))/R,X=x/R,Y=y/R,sx=X*CS.c-Z*CS.s,sz=X*CS.s+Z*CS.c,sy=Y;
+   let best=-1,bl=-1,bdx=0,bdy=0;
+   for(let i=0;i<CPL.length;i++){const p=CPL[i],dot=sx*p[0]+sy*p[1]+sz*p[2];if(dot<.8)continue;
+    const ux=sx-p[0]*dot,uy=sy-p[1]*dot,uz=sz-p[2]*dot;let e1x=p[2],e1z=-p[0];const l=Math.hypot(e1x,e1z)||1;e1x/=l;e1z/=l;
+    const e2x=p[1]*e1z,e2y=p[2]*e1x-p[0]*e1z,e2z=-p[1]*e1x,a=(ux*e1x+uz*e1z)*R,b=(ux*e2x+uy*e2y+uz*e2z)*R;
+    const ca=Math.cos(p[3]),sa=Math.sin(p[3]),A=a*ca+b*sa,B=-a*sa+b*ca,el=Math.hypot(A/(2.4*p[5]),B/(1.9*p[5]));
+    if(el<1&&p[4]>bl){bl=p[4];best=el;bdx=A;bdy=B}}
+   let hh=.3+.4*Math.sqrt(Math.max(0,1-(rr/R)**2)),tt=.4;
+   if(best>=0){const rim=sm(.78,.9,best)*(1-sm(.95,1,best)),st=Math.pow(Math.abs(Math.cos(Math.atan2(bdy,bdx)*22)),4)*sm(.15,.4,best)*(1-sm(.75,.85,best)),boss=1-sm(.08,.2,best);
+    hh+=.012+.035*rim+.008*st*lod(.15,px)+.03*boss+.02*bl;tt=.45+.25*rim+.15*boss}else hh-=.03;
+   h=hh*cov+h*(1-cov);t=tt*cov}}
+ for(const d of CS.sp){if(d[2]<0&&inS)continue;const proj=Math.hypot(d[0],d[1]);if(proj<.15)continue;
+  const bx=d[0]*R,by=d[1]*R,dd=segD(x,y,bx,by,d[0]*(R+13),d[1]*(R+13)),s=sT,r=.32+.1*(1-s)+.55*sm(.85,1,s),c=cl((r-dd)/px+.5);
+  if(c>0){const groove=.5+.5*Math.cos(dd/r*9.4);h=Math.max(h,c*(.5+.3*Math.sqrt(Math.max(0,1-dd*dd/(r*r)))+.03*groove*lod(.1,px)+(inS?.25:0)));t=Math.max(t,c*.6)}}
+ oh=cl(h);ot=t;
+}
+// 27) Arachnoidiscus (merkezi diyatom, eğik SEM görünümü): kalın kenar, yuvarlak kesitli ışınsal kaburgalar (birincil/ikincil/üçüncül),
+//     kenardan merkeze küçülen gerçek areola delikleri (log-polar petek), yarıklı merkez halka, ince gözenekli kuşak bandı
+const AR_N=20;
+function arach(x,y,px){
+ const R=55,TH=16,CT=.8,ax=Math.abs(x),yy=y/CT,rr=Math.hypot(x,yy),r=rr/R;let h=.03+.015*fbm(x/4,y/4),t=.02;omat=3;
+ // kuşak bandı (kabuğun yan yüzü): dikey sıra gözenekler, silindirik gölgelenme
+ if(ax<R){const ye=CT*Math.sqrt(R*R-x*x);
+  if(y>ye-1&&y<ye+TH){const c=cl((ye+TH-y)/px+.5)*cl((R-ax)/px+.5),sh=Math.sqrt(Math.max(0,1-(x/R)**2)),th=Math.asin(cl(x/R,-1,1))*R;
+   const gy=(y-ye)/.55,gx=th/.55,cx=Math.round(gx),cy=Math.round(gy+(cx&1)*.5)-(cx&1)*.5,pd=Math.hypot(gx-cx,gy-cy);
+   const pore=sm(.38,.24,pd)*lod(.5,px),lip=Math.exp(-Math.pow((y-ye-TH*.45)/.5,2))+Math.exp(-Math.pow((y-ye-1.2)/.5,2));
+   h=Math.max(h,c*(.4+.15*sh-.08*pore+.03*lip));t=Math.max(t,c*(.45-.3*pore));if(c>.5)omat=2}}
+ if(r<1+px/R){
+  const cov=cl((1-r)*R/px+.5),th=Math.atan2(yy,x);let hh=.5,tt=.35,mt=0;
+  if(r>.865){                                                        // dış kenar: yükseltilmiş düz bant, ince ışınsal çizgiler, iç dudak
+   const wall=sm(.865,.885,r),st=Math.pow(Math.abs(Math.cos(th*210+.6*vn(r*40,th*30))),2.5)*lod(.4,px);
+   const prow=sm(.42,.26,Math.hypot((r-.9)*R/.6-Math.round((r-.9)*R/.6),th*rr/.6-Math.round(th*rr/.6)))*sm(.885,.89,r)*(1-sm(.915,.92,r))*lod(.5,px);
+   hh=.5+.2*wall+.02*st-.06*prow-.06*sm(.985,1,r)+.02*Math.exp(-Math.pow((r-.888)/.004,2));tt=.4+.3*wall-.2*prow;mt=1}
+  else if(r>.19){
+   const sec=6.283/AR_N;let best=1e9,w=0;
+   // en yakın kaburga (birincil, ikincil r>.47, üçüncül r>.7)
+   let sc=-1e9;
+   for(const lv of[[1,0,.19,1],[2,.5,.47,.6],[3,.25,.7,.45],[3,.75,.7,.45]]){if(r<lv[2])continue;
+    const k=Math.round(th/sec-lv[1]),ang=(k+lv[1])*sec+(hash(k+lv[0]*100,77)-.5)*.012,td=Math.abs(((th-ang+Math.PI)%6.283+6.283)%6.283-Math.PI)*rr;
+    const ww=(.28+.5*r)*lv[3]*(lv[0]>1?.4+.6*sm(lv[2],lv[2]+.08,r):1);
+    if(ww-td>sc){sc=ww-td;best=td;w=ww}}
+   const rib=best<w?Math.sqrt(1-(best/w)**2):0,ribc=cl((w-best)/px+.5);
+   // areolalar: log-polar petek → kenarda iri, merkezde küçük delikler
+   const D=.034,lu=Math.log(rr)/D,lv=th/D,iu=Math.floor(lu),offs=(iu&1)*.5,iv=Math.floor(lv+offs);
+   let pd=9;for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const U=iu+a,o=(U&1)*.5,V=Math.floor(lv+o)+b,cu=U+.5+.12*(hash(U,V)-.5),cv=V+.5-o+.12*(hash(U+5,V)-.5);pd=Math.min(pd,Math.hypot(lu-cu,lv-cv))}
+   const cell=rr*D,poreOK=sm(w+.2,w+.45,best)*sm(.2,.24,r),pr=.37,pore=sm(pr+.05,pr-.05,pd)*poreOK*lod(cell*.7,px);
+   const sieve=pore*Math.pow(Math.abs(Math.cos(lu*31)*Math.cos(lv*31)),6)*lod(cell*.12,px);       // kribrum (ince elek zarı)
+   hh=.5-.17*pore+.012*sieve+.1*rib*ribc-.02*(1-sm(.88,.865,r))+.012*(vn(x*3,y*3)-.5);
+   hh+=.025*Math.exp(-Math.pow((pd-pr-.06)/.05,2))*poreOK*lod(cell*.5,px);                         // delik kenarı
+   tt=.35-.28*pore+.3*rib*ribc;mt=0}
+  else{                                                              // merkez: halka, ışınsal yarıklar, küçük gözenekler
+   const ring=Math.exp(-Math.pow((r-.18)/.012,2)),slot=Math.pow(Math.abs(Math.cos(th*9+.3)),8)*sm(.085,.1,r)*(1-sm(.155,.165,r));
+   const cp=r<.075?sm(.32,.2,Math.hypot(x/.7-Math.round(x/.7),yy/.7-Math.round(yy/.7)))*lod(.5,px):0;
+   hh=.54+.06*ring-.1*slot-.05*cp+.03*(1-sm(.0,.075,r));tt=.45+.2*ring-.25*slot-.2*cp;mt=1}
+  h=hh*cov+h*(1-cov);t=tt*cov;if(cov>.5)omat=mt}
+ {const g=9,gx=Math.floor(x/g),gy=Math.floor(y/g);if(hash(gx+91,gy)>.97){const d=Math.hypot(x-(gx+.5)*g,y-(gy+.5)*g)-.35-.4*hash(gx,gy+91);if(d<0)h+=.05}}   // toz/kalıntı
+ oh=cl(h);ot=t;
+}
+// 28) Mikro kum taneleri: foraminifer kabukları, yıldız foraminifer, spiral salyangoz kabuğu, mercan parçası
+function sand(x,y,px){
+ let h=.02,t=.02;omat=6;
+ const put=(cx,cy,a,b,rot,f)=>{const c=Math.cos(rot),s=Math.sin(rot),lx=(x-cx)*c+(y-cy)*s,ly=-(x-cx)*s+(y-cy)*c,e=Math.hypot(lx/a,ly/b);
+  if(e<1.02){const cov=cl((1-e)*Math.min(a,b)/px+.5),dm=Math.sqrt(Math.max(0,1-e*e)),r=f(lx,ly,e,dm),hh=(.3+.6*dm+r[0])*cov;if(hh>h){h=hh;t=.6*cov;if(cov>.5)omat=r[1]}}};
+ put(-720,-380,360,400,.2,(lx,ly)=>{const hd=hexD(x,y,30);return[-.07*sm(.6,.2,hd)*lod(20,px),0]});                                  // sarı çukurlu foraminifer
+ {const cx=330,cy=-560,dx=x-cx,dy=y-cy,th=Math.atan2(dy,dx),rs=290+80*Math.cos(5*th+.3),e=Math.hypot(dx,dy)/rs;                       // yıldız foraminifer
+  if(e<1.02){const cov=cl((1-e)*rs/px+.5),dm=Math.sqrt(Math.max(0,1-e*e));worley(x,y,90);const sp=wD1<22?1:0,hh=(.3+.55*dm+.02*sp)*cov;
+   if(hh>h){h=hh;t=.6*cov;if(cov>.5)omat=sp?3:1}}}
+ put(-40,140,300,340,-.1,(lx,ly)=>{const ax=lx-10,ay=ly+70,rho=Math.hypot(ax,ay),th=Math.atan2(ay,ax),sp=Math.sin(rho/24*6.283-th);   // spiral kabuk
+  return[.04*sp*(1-sm(150,240,rho))-.05*Math.exp(-rho*rho/400),2]});
+ put(840,280,300,520,.25,(lx,ly)=>[.05*(fbm(x/80,y/80)-.5),fbm(x/130+3,y/130)>.58?5:3]);                                              // mercan parçası
+ put(-720,660,340,300,-.3,(lx,ly)=>[.1*(fbm(x/40,y/40)-.5)-.06*sm(.62,.7,fbm(x/90+5,y/90)),fbm(x/70+9,y/70)>.64?5:4]);              // koyu kayaç
+ put(120,700,240,230,0,(lx,ly,e)=>{const th=Math.atan2(ly,lx);return[.04*Math.pow(Math.abs(Math.cos(th*11)),2)*sm(.25,.5,e)-.1*(1-sm(.1,.35,e)),5]}); // ışınsal foraminifer
+ oh=cl(h);ot=t;
+}
+// 29) Bitki gövdesi enine kesiti (floresan): epidermis, korteks, dalgalı sklerenkima bandı, floem ve ksilem
+function stem(x,y,px){
+ const top=-950+40*Math.sin(x/260)+20*Math.sin(x/97);omat=0;
+ if(y<top-15){oh=.02;ot=.01;return}
+ const band=-180+170*Math.sin(x/330+.6),bd=y-band;let T,mat,ww;
+ if(bd<-110){T=y<top+70?30:78;mat=0;ww=4.5}else if(bd<110){T=52;mat=1;ww=5.5}else if(bd<330){T=24;mat=0;ww=2.4}else{T=62;mat=2;ww=4}
+ worley(x,mat===1?y*.75:y,T);const e=(wD2-wD1)*.5,wall=Math.exp(-Math.pow(e/Math.max(ww*.5,px*.6),2));
+ let em=.07+.05*fbm(x/15,y/15)+.85*wall,hh=.3+.3*wall;
+ if(mat===2){worley(x+300,y,160);if(wI>.82){const vr=wD1-40;em=Math.max(em,.9*Math.exp(-Math.pow(vr/Math.max(2.5,px),2)));if(vr<0)em*=.4}}
+ const ep=Math.exp(-Math.pow((y-top)/Math.max(4,px),2));em+=ep;if(ep>.3)mat=1;
+ omat=mat;oh=cl(hh);ot=em;
+}
+// 30) Tardigrad (su ayısı): kıvrımlı gövde, ağız halkası, yürüyen 4 çift bacak ve pençeler
+let TG=[];
+function tardPre(){const t=TT*2.2;TG=[[-150,95],[-45,125],[70,120],[175,80]].map((b,i)=>{const ph=t+i*1.6,sw=Math.sin(ph),lift=Math.max(0,Math.cos(ph));
+ return[b[0],b[1],b[0]+22*sw-6,b[1]+62-14*lift]})}
+function tard(x,y,px){
+ const t=TT,yb=y-4*Math.sin(t*4.4);let h=.28+.02*fbm(x/30,y/30),tt=.03;
+ const c=Math.cos(-.12),s=Math.sin(-.12),bx=(x-40)*c+(yb+10)*s,by=-(x-40)*s+(yb+10)*c;
+ const eb=Math.pow(Math.pow(Math.abs(bx)/235,2.2)+Math.pow(Math.abs(by)/150,2.2),1/2.2),db=(eb-1)*150;
+ const hs=6*Math.sin(t*1.1),hx=x+175+hs,hy=yb-15,dh=Math.hypot(hx,hy)-92;
+ let d=smin(db,dh,40);if(yb>20)for(const L of TG)d=smin(d,segD(x,yb,L[0],L[1],L[2],L[3])-(34-10*sT),25);
+ const cov=cl(-d/px+.5);
+ if(cov>0){const dm=Math.sqrt(cl(-d/110)),fold=Math.exp(-Math.pow(((bx+400+3*Math.sin(t*2))%48-24)/9,2))*(db<5?1:0)*sm(-200,-120,bx);
+  let hh=.35+.55*dm-.018*fold+.015*(fbm(x/6,y/6)-.5)*lod(6,px);
+  const mr=Math.hypot(x+232+hs,yb-25);if(mr<45)hh+=.06*Math.exp(-Math.pow((mr-30)/6,2))+.04*Math.exp(-Math.pow((mr-18)/4,2))-.25*(1-sm(8,12,mr));
+  const hr=Math.hypot(hx,hy);if(hr<92)hh-=.03*Math.exp(-Math.pow(((hr+600)%26-13)/3,2))*sm(50,60,hr);
+  h=hh*cov+h*(1-cov);tt=cov*.7}
+ for(const L of TG)for(let k=-1.5;k<=1.5;k++){if(Math.abs(x-L[2])>40||Math.abs(yb-L[3]-30)>40)break;const a=1.57+k*.38,fx=L[2],fy=L[3]+20,dd=segD(x,yb,fx,fy,fx+Math.cos(a)*22,fy+Math.sin(a)*22)-(3.5-2*sT),cc=cl(-dd/px+.5);
+  if(cc>0){h=Math.max(h,cc*.8);tt=Math.max(tt,cc*.6)}}
+ oh=cl(h);ot=tt;
+}
+// 31) Hücre içinde virüs partikülleri (TEM ince kesit): veziküller, zar kıvrımları, ribozom kümeleri, virionlar
+function vtem(x,y,px){
+ const mem=Math.max(.004,px*.9);let t=.22+.12*fbm(x*8,y*8)+(vn(x*60,y*60)-.5)*.16*lod(.015,px);omat=0;
+ t+=.18*sm(.6,.75,fbm(x*2.5+7,y*2.5))*sm(.5,.8,vn(x*90,y*90))*lod(.012,px);
+ worley(x,y,.5);const R=.09+.14*wI,an=Math.atan2(y-wY,x-wX),Rr=R*(1+.18*(vn(an*1.5+wI*20,wI*9)-.5)+.1*(vn(an*4+wI*7,3)-.5)),d=wD1-Rr;
+ if(wI>.42){if(d<0)t=.07+.1*fbm(x*12,y*12)*(wI>.7?1.5:.8)+(wI<.6?.14*fbm(x*20,y*20):0)+(vn(x*80,y*80)-.5)*.06*lod(.012,px);
+  t+=.6*Math.exp(-Math.pow(d/mem,2))+(wI>.6?.35*Math.exp(-Math.pow((d+.012)/mem,2)):0);
+  if(wI>.55&&wI<.88){const n=Math.max(5,Math.floor(Rr*55)),sl=Math.round(an/6.283*n),sa=sl/n*6.283,vr=Rr-.055;
+   if(hash(sl+Math.floor(wI*999),7)>.35){const vd=Math.hypot(x-wX-Math.cos(sa)*vr,y-wY-Math.sin(sa)*vr);
+    if(vd<.05){t=Math.max(t,.25+.35*sm(.045,.03,vd)+.15*vn(x*250,y*250)*lod(.005,px)+.25*Math.exp(-Math.pow((vd-.042)/mem,2)));if(vd<.046)omat=1}}}}
+ {const g=.32,gx=Math.floor(x/g),gy=Math.floor(y/g);if(hash(gx+40,gy)>.8){const vd=Math.hypot(x-(gx+.5)*g,y-(gy+.5)*g);
+  if(vd<.05){t=Math.max(t,.25+.35*sm(.045,.03,vd)+.25*Math.exp(-Math.pow((vd-.042)/mem,2)));if(vd<.046)omat=1}}}
+ ot=t;oh=cl(.2+.6*sm(.1,.7,t));
+}
+// 32) Trichodina (peritrik siliyat, DIC): dönen dentikül halkası, ışınsal zar, metakronal dalgayla çırpan siller
+const TR={cx:0,cy:0,rot:0};
+function trichPre(){TR.rot=TT*.9;TR.cx=6*Math.sin(TT*.31);TR.cy=5*Math.sin(TT*.23+1)}
+function trich(x,y,px){
+ const R=38,dx=x-TR.cx,dy=y-TR.cy,rr=Math.hypot(dx,dy),r=rr/R,tp=Math.atan2(dy,dx)-TR.rot,t=TT;
+ let h=.3+.01*fbm(x/3,y/3),tt=.04;omat=0;
+ if(r>.95&&r<1.4){const N=110,bend=.35*Math.sin(tp*7-t*9)*((r-.95)/.45),ph=(tp+bend*.6+.25*(r-.95))*N/6.283,f=Math.abs(ph-Math.round(ph));
+  const st=sm(.22,.05,f)*(1-sm(1.15,1.4,r))*lod(.5,px);h+=.08*st;tt+=.08*st}
+ if(r<1){const cov=cl((1-r)*R/px+.5),dm=Math.sqrt(Math.max(0,1-r*r));let hh=.38+.2*dm,tm=.15;
+  if(r>.74)hh+=.03*Math.pow(Math.abs(Math.cos(tp*75)),3)*lod(.6,px)*sm(.76,.8,r)*(1-sm(.95,.98,r))+.04*Math.exp(-Math.pow((r-.76)/.01,2));
+  if(r>.42&&r<.76){const N=24,seg=6.283/N,ph=((tp%seg)+seg)%seg-seg/2,tan=ph*rr;
+   const cc=4.5*Math.pow((r-.58)/.16,2)+1.5,blade=sm(2,.8,Math.abs(tan-cc))*sm(.57,.6,r)*(1-sm(.71,.74,r));
+   const ray=sm(.8,.3,Math.abs(tan+.5))*sm(.43,.46,r)*(1-sm(.55,.58,r)),ring=Math.exp(-Math.pow((r-.565)/.018,2));
+   hh+=.08*blade+.05*ray+.05*ring;tm+=.25*blade+.15*ray+.2*ring}
+  if(r<.5){hh+=.015*(vn(x*1.2,y*1.2)-.5);tm+=.08*fbm(x/2,y/2);const a=Math.cos(TR.rot),b=Math.sin(TR.rot);
+   for(const n of[[-6,-8,6],[5,-9,5]]){const nd=Math.hypot(dx-(n[0]*a-n[1]*b),dy-(n[0]*b+n[1]*a))/n[2];if(nd<1){hh+=.02*(1-nd*nd);tm+=.1;omat=1}}}
+  h=hh*cov+h*(1-cov);tt=Math.max(tt,tm*cov)}
+ oh=cl(h);ot=tt;
+}
+// ---- 14) CANLI SU DAMLASI: hareket eden mikroorganizmalar (vektör + LOD) ----
+function livebg(x,y,px){                    // su zemini: bulanıklık ve parçacıklar
+ const gx=Math.floor(x/9),gy=Math.floor(y/9);let h=.04+.05*fbm(x/40,y/40),t=.03+.03*fbm(x/30,y/30);
+ if(hash(gx,gy)>.9){const c=cl((1.3+2*hash(gx+3,gy)-Math.hypot(x-(gx+.5)*9,y-(gy+.5)*9))/px+.5);h=Math.max(h,.4*c);t=Math.max(t,.3*c)}
+ oh=h;ot=t;
+}
+let follow=-1;const ORG=[];
+function initLive(){ORG.length=0;const r=Math.random;
+ for(const [ty,n] of [["p",4],["u",4],["a",2],["k",40]])for(let i=0;i<n;i++){const near=i<2&&ty!=="k";
+  ORG.push({type:ty,x:(r()-.5)*(near?200:900),y:(r()-.5)*(near?150:900),h:r()*6.28,ph:r()*6.28,w:0,back:0,sz:1+.2*(r()-.5)})}}
+initLive();
+function simLive(dr,dt){                    // hareket: rastgele yönelim, kaçınma tepkisi, kenardan dönme
+ for(const o of ORG){
+  const K={p:25,u:12,a:4,k:120,v:3,r:10,t:3,d:5,f:14}[o.type],Wm={p:1.2,u:1,a:.6,k:8,v:.5,r:1,t:.5,d:.4,f:2}[o.type],sp={p:260,u:55,a:7,k:22,v:25,r:80,t:10,d:12,f:90}[o.type];
+  o.ph+=dt*{p:14,u:6,a:1,k:30,v:2,r:12,t:1.5,d:1,f:8}[o.type];
+  o.w=cl(o.w*(1-dt*1.5)+(Math.random()-.5)*dt*K,-Wm,Wm);
+  if(o.type==="k"&&Math.random()<dt*1.2)o.h=Math.random()*6.28;
+  let v=sp;
+  if(o.type==="p"){if(o.back>0){o.back-=dt;v=-.35*sp}else if(Math.random()<dt*.15){o.back=.4;o.w=3}}
+  o.h+=o.w*dt;o.x+=Math.cos(o.h)*v*dt;o.y+=Math.sin(o.h)*v*dt;
+  if(Math.abs(o.x)>500||Math.abs(o.y)>500){o.h=Math.atan2(-o.y,-o.x)+(Math.random()-.5);o.x=cl(o.x,-500,500);o.y=cl(o.y,-500,500)}}
+ if(follow>=0){const o=ORG[follow],f=Math.min(1,dr*6+.02);S.x+=(o.x-S.x)*f;S.y+=(o.y-S.y)*f;const nt=performance.now();if(nt-lastBg>50){dirty=true;lastBg=nt}}
+}
+const NC={p:{b:[150,200,225],e:[60,90,120],i:[120,70,40]},u:{b:[170,215,120],e:[40,110,40],i:[20,100,30]},a:{b:[200,215,225],e:[110,130,150],i:[90,100,120]},k:{b:[110,80,50],e:[90,60,40],i:[90,60,40]},
+ v:{b:[170,225,120],e:[50,130,40],i:[30,110,30]},r:{b:[205,215,205],e:[110,125,110],i:[110,90,60]},t:{b:[220,225,215],e:[120,130,125],i:[90,80,110]},
+ d:{b:[190,150,60],e:[110,80,20],i:[130,90,30]},f:{b:[220,170,100],e:[150,90,30],i:[120,60,20]}};
+function oc(n,part,a){
+ if(S.cmap==="true"){const c=NC[n][part];return`rgba(${c[0]},${c[1]},${c[2]},${a})`}
+ const tem=S.mode==="TEM",id=tem?{b:.65,e:.1,i:.2}[part]:{b:.45,e:.9,i:.7}[part],l=LUT[S.cmap],q=(id*255|0)*3;
+ return`rgba(${l[q]},${l[q+1]},${l[q+2]},${a})`;
+}
+function bodyPath(A,B,tp){ctx.beginPath();for(let i=0;i<=48;i++){const th=i/48*6.2832,u=Math.cos(th),w=B*Math.sqrt(Math.max(0,1-u*u))*(1+tp*u),X=A*u,Y=w*Math.sin(th);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)}ctx.closePath()}
+function dot(n,lw){ctx.fillStyle=oc(n,"e",.9);ctx.beginPath();ctx.arc(0,0,2.2*lw,0,6.3);ctx.fill()}
+function dPara(o,t,K,lw){                   // sillerin dalgalanması, vakuol atması, sitoplazma akışı
+ if(150*K<7)return dot("p",lw);
+ bodyPath(75,21,-.2);ctx.fillStyle=oc("p","b",.55);ctx.fill();ctx.strokeStyle=oc("p","e",.9);ctx.lineWidth=1.4*lw;ctx.stroke();
+ if(150*K<25)return;
+ ctx.fillStyle=oc("p","i",.6);ctx.beginPath();ctx.ellipse(-8,0,14,8,0,0,6.3);ctx.fill();
+ for(const s of[[-50,0],[48,3]]){const r=5*(.55+.45*Math.abs(Math.sin(t*.9+s[1])));
+  ctx.strokeStyle=oc("p","e",.8);ctx.lineWidth=lw;ctx.beginPath();ctx.arc(s[0],0,r,0,6.3);ctx.stroke();
+  if(150*K>110){ctx.beginPath();for(let i=0;i<6;i++){const a=i*1.047+s[1];ctx.moveTo(s[0]+Math.cos(a)*r,Math.sin(a)*r);ctx.lineTo(s[0]+Math.cos(a)*(r+9),Math.sin(a)*(r+9))}ctx.stroke()}}
+ ctx.fillStyle=oc("p","b",.6);ctx.strokeStyle=oc("p","i",.7);ctx.lineWidth=lw;
+ for(let i=0;i<5;i++){const a=t*.35+i*1.257;ctx.beginPath();ctx.arc(-5+36*Math.cos(a),11*Math.sin(a),4.2,0,6.3);ctx.fill();ctx.stroke()}
+ if(150*K>60){ctx.strokeStyle=oc("p","e",.6);ctx.lineWidth=Math.max(lw*.7,.35);ctx.beginPath();
+  for(let i=0;i<80;i++){const th=i/80*6.2832,u=Math.cos(th),X=75*u,Y=21*Math.sqrt(Math.max(0,1-u*u))*(1-.2*u)*Math.sin(th);
+   let nx=X/75,ny=Y/21;const l=Math.hypot(nx,ny)||1;nx/=l;ny/=l;const sw=Math.sin(t*28-i*.5)*.4;
+   ctx.moveTo(X,Y);ctx.lineTo(X+nx*7-ny*sw*6,Y+ny*7+nx*sw*6)}ctx.stroke()}
+}
+function dEug(o,t,K,lw){                    // metabolik şekil değişimi, kamçı sallanışı, göz lekesi
+ if(60*K<7)return dot("u",lw);
+ const m=1+.22*Math.sin(t*2.5+o.ph*.2),A=30/Math.sqrt(m);
+ bodyPath(A,7*m,.35);ctx.fillStyle=oc("u","b",.6);ctx.fill();ctx.strokeStyle=oc("u","e",.9);ctx.lineWidth=1.3*lw;ctx.stroke();
+ ctx.strokeStyle=oc("u","e",.8);ctx.lineWidth=Math.max(lw*1.1,.4);ctx.beginPath();
+ for(let s=0;s<=30;s++){const X=A+s*1.6,Y=5*Math.sin(s*.5-t*14)*Math.min(1,s/6);s?ctx.lineTo(X,Y):ctx.moveTo(X,Y)}ctx.stroke();
+ if(60*K<30)return;
+ ctx.fillStyle=oc("u","i",.8);
+ for(let i=0;i<14;i++){ctx.beginPath();ctx.arc((((i*37)%100)/100-.5)*A*1.5,(((i*53)%100)/100-.5)*7*m*1.1,2.1,0,6.3);ctx.fill()}
+ ctx.fillStyle=oc("u","i",.5);ctx.beginPath();ctx.arc(-6,0,4.5,0,6.3);ctx.fill();
+ ctx.fillStyle=S.cmap==="true"?"rgb(210,40,30)":oc("u","i",1);ctx.beginPath();ctx.arc(A-7,3,1.6,0,6.3);ctx.fill();
+}
+function dAmo(o,t,K,lw){                    // sürüntü ayağı (psodopod) şekil değişimi
+ if(80*K<7)return dot("a",lw);
+ const R=40,P=o.ph;ctx.beginPath();
+ for(let i=0;i<=60;i++){const th=i/60*6.2832,r=R*(1+.22*Math.sin(3*th+t*.7+P)+.14*Math.sin(5*th-t*.5+P*2)+.1*Math.sin(2*th+t*.3)+.3*Math.pow(Math.max(0,Math.cos(th)),3));
+  const X=r*Math.cos(th),Y=r*Math.sin(th);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)}
+ ctx.closePath();ctx.fillStyle=oc("a","b",.45);ctx.fill();ctx.strokeStyle=oc("a","e",.9);ctx.lineWidth=1.3*lw;ctx.stroke();
+ if(80*K<25)return;
+ ctx.fillStyle=oc("a","i",.55);ctx.beginPath();ctx.arc(-4,3,9,0,6.3);ctx.fill();
+ ctx.fillStyle=oc("a","e",.8);ctx.beginPath();ctx.arc(-4,3,3,0,6.3);ctx.fill();
+ ctx.strokeStyle=oc("a","e",.8);ctx.lineWidth=lw;ctx.beginPath();ctx.arc(14,-12,5*(.5+.5*Math.abs(Math.sin(t*.7))),0,6.3);ctx.stroke();
+ ctx.fillStyle=oc("a","b",.6);ctx.strokeStyle=oc("a","i",.7);
+ for(let i=0;i<4;i++){const a=t*.08+i*1.57;ctx.beginPath();ctx.arc(-5+22*Math.cos(a),18*Math.sin(a),5,0,6.3);ctx.fill();ctx.stroke()}
+ if(80*K>60){ctx.fillStyle=oc("a","i",.6);for(let i=0;i<26;i++){const a=i*2.4+t*.06,rr=((i*.37)%1)*R*.7;ctx.fillRect(Math.cos(a)*rr,Math.sin(a)*rr,1.2,1.2)}}
+}
+function dBac(o,t,K,lw){                    // çubuk bakteri + kamçı
+ ctx.strokeStyle=oc("k","e",.9);ctx.lineCap="round";ctx.lineWidth=Math.max(1.2*lw,1);
+ ctx.beginPath();ctx.moveTo(-1,0);ctx.lineTo(1,0);ctx.stroke();
+ if(3*K>6){ctx.lineWidth=Math.max(lw*.7,.25);ctx.beginPath();ctx.moveTo(-1.2,0);for(let s=1;s<=10;s++)ctx.lineTo(-1.2-s*.7,.8*Math.sin(s*.9-t*20)*Math.min(1,s/3));ctx.stroke()}
+}
+function drawLive(ts,k){
+ const t=ts/1000,fn={p:dPara,u:dEug,a:dAmo,k:dBac,v:dVol,r:dRot,t:dTar,d:dDia,f:dDin},sz={p:150,u:65,a:110,k:3,v:120,r:150,t:300,d:50,f:35};
+ ctx.save();const ef=S.focus+S.fine*.4,hasF=typeof ctx.filter==="string";
+ for(const o of ORG){
+  const sx=(o.x-S.x)*k+DW/2,sy=(o.y-S.y)*k+DH/2,Lm=sz[o.type]*o.sz*k;
+  if(sx<-Lm||sx>DW+Lm||sy<-Lm||sy>DH+Lm)continue;
+  ctx.save();const dz=auto?0:Math.abs(ef-50-o.z);ctx.globalAlpha=Math.max(.1,1-dz/28);   // her canlının kendi odak düzlemi
+  // (bulanıklık filtresi performans için kaldırıldı; derinlik soluklukla gösterilir)
+  ctx.translate(sx,sy);ctx.rotate(o.h);ctx.scale(k*o.sz,k*o.sz);
+  fn[o.type](o,t,k*o.sz,1/(k*o.sz));ctx.restore()}
+ ctx.restore();
+}
+function dVol(o,t,K,lw){                    // Volvox: dönen küresel koloni ve yavru koloniler
+ if(120*K<7)return dot("v",lw);
+ ctx.beginPath();ctx.arc(0,0,60,0,6.3);ctx.fillStyle=oc("v","b",.22);ctx.fill();ctx.strokeStyle=oc("v","e",.9);ctx.lineWidth=1.3*lw;ctx.stroke();
+ if(120*K<25)return;
+ ctx.fillStyle=oc("v","i",.9);
+ for(let i=0;i<60;i++){const a=i*.1047+t*.25;ctx.beginPath();ctx.arc(55*Math.cos(a),55*Math.sin(a),1.6,0,6.3);ctx.fill()}
+ ctx.strokeStyle=oc("v","e",.8);ctx.lineWidth=lw;
+ for(let i=0;i<4;i++){const a=i*1.57+o.ph+t*.2;ctx.fillStyle=oc("v","b",.55);ctx.beginPath();ctx.arc(24*Math.cos(a),24*Math.sin(a),11,0,6.3);ctx.fill();ctx.stroke()}
+ if(120*K>60){ctx.strokeStyle=oc("v","e",.5);ctx.lineWidth=Math.max(lw*.6,.3);ctx.beginPath();
+  for(let i=0;i<60;i++){const a=i*.1047+t*.25,sw=Math.sin(t*20+i)*.1;ctx.moveTo(60*Math.cos(a),60*Math.sin(a));ctx.lineTo(70*Math.cos(a+sw),70*Math.sin(a+sw))}ctx.stroke()}
+}
+function dRot(o,t,K,lw){                    // Rotifer: dönen siliyer çark, mastaks, ayak
+ if(150*K<7)return dot("r",lw);
+ ctx.strokeStyle=oc("r","e",.9);ctx.lineWidth=1.3*lw;ctx.fillStyle=oc("r","b",.5);
+ ctx.beginPath();ctx.moveTo(-50,-4);ctx.lineTo(-78,-3);ctx.lineTo(-86,-7);ctx.moveTo(-78,-3);ctx.lineTo(-78,3);ctx.lineTo(-86,7);ctx.moveTo(-78,3);ctx.lineTo(-50,4);ctx.stroke();
+ ctx.save();ctx.translate(-8,0);bodyPath(45,16,.1);ctx.fill();ctx.stroke();ctx.restore();
+ for(const s of[-1,1]){ctx.beginPath();ctx.arc(50,s*11,12,0,6.3);ctx.stroke();
+  if(150*K>25){ctx.beginPath();for(let i=0;i<14;i++){const a=i*.449+t*10*s;ctx.moveTo(50+Math.cos(a)*12,s*11+Math.sin(a)*12);ctx.lineTo(50+Math.cos(a)*16,s*11+Math.sin(a)*16)}ctx.stroke()}}
+ if(150*K<25)return;
+ ctx.fillStyle=oc("r","i",.5);ctx.beginPath();ctx.arc(12,0,6,0,6.3);ctx.fill();
+ ctx.fillStyle=oc("r","i",.3);ctx.beginPath();ctx.ellipse(-14,0,14,8,0,0,6.3);ctx.fill();
+ ctx.fillStyle=S.cmap==="true"?"rgb(210,40,30)":oc("r","i",1);ctx.beginPath();ctx.arc(62,0,1.8,0,6.3);ctx.fill();
+}
+function dTar(o,t,K,lw){                    // Su ayısı (tardigrad): 4 çift bacak, segmentli gövde
+ if(300*K<7)return dot("t",lw);
+ ctx.strokeStyle=oc("t","e",.9);ctx.lineCap="round";ctx.lineWidth=7;
+ ctx.beginPath();for(let i=0;i<4;i++){const x=-85+i*55,sw=Math.sin(t*1.6+i*1.7)*10;for(const s of[-1,1]){ctx.moveTo(x,s*38);ctx.lineTo(x+sw,s*58)}}ctx.stroke();
+ bodyPath(130,46,-.12);ctx.fillStyle=oc("t","b",.6);ctx.fill();ctx.lineWidth=1.4*lw;ctx.stroke();
+ if(300*K<25)return;
+ ctx.strokeStyle=oc("t","e",.5);ctx.lineWidth=Math.max(lw*.7,.35);ctx.beginPath();for(let i=0;i<5;i++){const x=-95+i*38;ctx.moveTo(x,-38);ctx.quadraticCurveTo(x+6,0,x,38)}ctx.stroke();
+ ctx.fillStyle=oc("t","i",.3);ctx.beginPath();ctx.ellipse(0,0,80,18,0,0,6.3);ctx.fill();
+ ctx.fillStyle=S.cmap==="true"?"rgb(200,40,40)":oc("t","i",1);for(const s of[-1,1]){ctx.beginPath();ctx.arc(116,s*16,2.5,0,6.3);ctx.fill()}
+}
+function dDia(o,t,K,lw){                    // Diyatom: silis kabuk, striae, altın kloroplast
+ if(50*K<7)return dot("d",lw);
+ bodyPath(25,6.5,0);ctx.fillStyle=oc("d","b",.75);ctx.fill();ctx.strokeStyle=oc("d","e",.9);ctx.lineWidth=1.3*lw;ctx.stroke();
+ if(50*K<25)return;
+ ctx.fillStyle=oc("d","i",.55);for(const x of[-8,10]){ctx.beginPath();ctx.ellipse(x,0,8,3.3,0,0,6.3);ctx.fill()}
+ ctx.strokeStyle=oc("d","e",.55);ctx.lineWidth=Math.max(lw*.6,.3);ctx.beginPath();
+ for(let x=-22;x<=22;x+=2){const h=6*Math.sqrt(Math.max(0,1-Math.pow(x/25,2)));ctx.moveTo(x,-h*.9);ctx.lineTo(x,h*.9)}ctx.stroke();
+}
+function dDin(o,t,K,lw){                    // Dinoflagellat: sirkum oluğu ve kamçı
+ if(35*K<7)return dot("f",lw);
+ ctx.save();ctx.rotate(Math.sin(t*3+o.ph)*.4);
+ ctx.beginPath();ctx.ellipse(0,0,15,12,0,0,6.3);ctx.fillStyle=oc("f","b",.7);ctx.fill();ctx.strokeStyle=oc("f","e",.9);ctx.lineWidth=1.3*lw;ctx.stroke();
+ if(35*K>25){
+  ctx.beginPath();ctx.moveTo(-2,-12);ctx.quadraticCurveTo(4,0,-2,12);ctx.stroke();
+  ctx.fillStyle=oc("f","i",.6);ctx.beginPath();ctx.arc(-6,0,4,0,6.3);ctx.fill();
+  ctx.fillStyle=oc("f","i",.7);for(let i=0;i<7;i++){ctx.beginPath();ctx.arc(6*Math.cos(i*2.4+t),7*Math.sin(i*1.7),1.5,0,6.3);ctx.fill()}
+  ctx.strokeStyle=oc("f","e",.8);ctx.lineWidth=Math.max(lw,.35);ctx.beginPath();
+  for(let s=0;s<=18;s++){const X=-15-s*1.3,Y=3*Math.sin(s*.6-t*16)*Math.min(1,s/4);s?ctx.lineTo(X,Y):ctx.moveTo(X,Y)}ctx.stroke()}
+ ctx.restore();
+}
+// Numune sıvıları: her birinde farklı canlı türleri (z: odak düzlemi derinliği)
+const SAMPLES={live:[["p",4],["u",4],["a",2],["k",40]],live2:[["p",10],["r",3],["a",1],["k",90]],live3:[["d",20],["f",14],["k",60]],live4:[["v",5],["t",2],["r",3],["u",3],["k",30]]};
+function loadSample(n){
+ ORG.length=0;const r=Math.random,list=SAMPLES[n].slice().sort((a,b)=>(a[0]==="k")-(b[0]==="k"));
+ for(const [ty,c] of list)for(let i=0;i<c;i++){const near=i<2&&ty!=="k";
+  ORG.push({type:ty,x:(r()-.5)*(near?200:900),y:(r()-.5)*(near?150:900),h:r()*6.28,ph:r()*6.28,w:0,back:0,sz:1+.2*(r()-.5),z:(r()-.5)*36})}
+}
+loadSample("live");
+const SP={
+ para:{f:para,hs:22,mag:500,n:"Paramecium caudatum: sil (cilia) kuşağı, oral oluk, kontraktil vakuoller, besin vakuolleri ve makronükleus."},
+ bac:{f:bac,hs:1.5,mag:8000,n:"Çubuk ve kok formlu bakteriler, hücre dışı polimer (EPS) matrisi içinde biyofilm oluşturur."},
+ pollen:{f:pollen,hs:16,mag:3000,n:"Polen tanesi: dikenli ekzin, 3 por ve katmanlı hücre duvarı (ekzin, intin)."},
+ diatom:{f:diatom,hs:6,mag:2000,n:"Diyatom: silis kabuğunda striae deseni, rafe oluğu, iç kısımda iki kloroplast."},
+ euglena:{f:euglena,hs:9,mag:800,n:"Euglena: kloroplast diskleri, göz lekesi, çekirdek ve animasyonlu kamçı (flagellum)."},
+ rbc:{f:rbc,hs:2.5,mag:2500,n:"Kırmızı kan hücreleri (eritrosit): çift çukur disk biçimi, kenarlar kalın, merkez ince."},
+ virus:{f:virus,hs:.1,mag:60000,n:"Taçlı virüs partikülleri (~110 nm): yüzey spike proteinleri ve iç çekirdek."},
+ yeast:{f:yeast,hs:2.5,mag:3000,n:"Maya (Saccharomyces): tomurcuklanan hücreler, hücre duvarı, büyük vakuol ve çekirdek."},
+ asper:{f:asper,hs:12,mag:400,n:"Aspergillus küfü: hif ağı, konidiyofor sapı, yuvarlak spor başları ve çevresindeki sporlar."},
+ onion:{f:onion,hs:20,mag:150,n:"Soğan zarı epidermisi: dikdörtgen hücreler, belirgin hücre duvarı ve tek çekirdek."},
+ elodea:{f:elodea,hs:12,mag:400,n:"Elodea yaprağı: poligonal hücreler ve kloroplast kümeleri."},
+ epi:{f:epi,hs:8,mag:500,n:"Epitel hücreleri: çok köşeli hücre sınırları, büyük çekirdek ve nükleoller."},
+ petri:{f:petri,hs:40,mag:100,n:"Petri kabı: halkalı koloniler (ölçekli model). Koloni kenarlarına yakınlaşın."},
+ leaf:{f:leaf,tk:.15,hs:200,mag:6,n:"Yaprak damar ağı: yelpaze biçimli ana damarlar, ağsı yan damarlar ve alacalı doku. 300× üzerinde epidermis hücreleri ve stomalar görünür."},
+ stoma:{f:stoma,tk:.2,hs:8,mag:400,n:"Yaprak alt epidermisi: dalgalı hücre duvarları, kloroplast dolu bekçi hücre çiftleri ve aralarındaki gözenek (stoma) açıklığı."},
+ rhizo:{f:rhizo,tk:.4,hs:30,mag:150,n:"Rhizopus (ekmek küfü): spor dolu sporangium küreleri, sporangiofor sapları ve besi yüzeyini saran hif ağı. Bazı keseler patlamış."},
+ hyph:{f:hyph,tk:.25,hs:4,mag:400,n:"Septalı (bölmeli) mantar hifleri ve oval konidi (spor) kümeleri. Hif içindeki granüller ve bölme duvarları 1000× civarında belirginleşir."},
+ golgi:{f:golgi,tk:.22,hs:.05,mag:20000,n:"Hücre içi ince kesit: kıvrık Golgi sisternaları ve veziküller, kristalı mitokondriler, ribozomlu granüllü ER, koyu lizozom ve sağda çift zarlı çekirdek. TEM ile en iyisi."},
+ anthead:{f:anthead,hs:150,phs:650,mag:45,bulk:true,pal:[[[3,6,18],[25,55,115],[85,135,200],[195,222,250]],[[40,35,20],[160,150,100],[235,225,175],[255,252,235]],[[30,8,0],[150,70,10],[235,150,50],[255,230,150]]],n:"Karınca başı (önden): yoğun granüllü kütikula, yanlarda çıkıntılı bileşik gözler, yukarı uzanan antenler, frontal karinalar, klipeus ve mandibula altındaki beyaz kıllar. TEM'de kalın numune yansıyan ışıkla görüntülenir."},
+ mwing:{f:mwing,tk:.3,hs:20,mag:30,n:"Sivrisinek kanadı: boyuna ve çapraz damarlar, damarlar boyunca dizilmiş pullar, arka kenardaki saçak pullar ve zardaki mikrotrişler."},
+ flyeye:{f:flyeye,hs:60,phs:650,mag:45,bulk:true,pal:[[[3,18,20],[15,85,90],[70,180,170],[200,250,240]],[[8,5,3],[65,42,24],[140,100,60],[230,200,160]],[[25,15,0],[150,105,10],[235,200,60],[255,245,180]]],n:"Sinek başı (önden): iki büyük bileşik göz (üst-iç bölgede iri fasetler), oseller, ince antenler, hortum ve sarı tüylü gövde. Fasetleri görmek için 300× üzerine yakınlaşın. TEM'de kalın numune yansıyan ışıkla görüntülenir."},
+ bfly:{f:bfly,tk:.3,hs:5,mag:250,n:"Kelebek kanadı: kiremit gibi üst üste binen pullar. 3000× üzerinde pul yüzeyindeki boyuna sırtlar ve enine kaburgalar görünür."},
+ maggot:{f:maggot,pre:maggotPre,anim:true,bulk:true,hs:120,phs:600,mag:65,pal:[[[30,22,10],[150,110,60],[205,165,105],[245,220,175]],[[25,10,5],[95,45,25],[150,85,55],[210,150,110]],[[40,40,40],[170,170,165],[225,225,220],[255,255,255]],[[5,10,25],[30,60,110],[80,120,180],[180,210,240]],[[40,0,0],[150,20,20],[210,60,50],[250,150,130]],[[10,15,25],[45,55,70],[90,100,120],[170,180,195]]],n:"Sinek larvası (kurtçuk): peristaltik dalgayla kasılan gövde, dikenli segment kuşakları, yaka halkasından uzanıp çekilen baş, duyu organları ve açılıp kapanan ağız kancaları."},
+ polyp:{f:polyp,pre:polypPre,anim:true,bulk:true,hs:120,phs:500,mag:40,n:"Hidroid polip: halkalı gövde, papillerle kaplı dokunaçlar ve kıllı uzun dokunaç. Dokunaçlar su akıntısında yavaşça dalgalanır."},
+ cocco:{f:cocco,pre:coccoPre,anim:true,hs:3,mag:4000,n:"Kokolitofor (kalkerli plankton): üst üste binen oval kalsit plakalar (kokolitler) ve trompet uçlu dikenler. Suda yavaşça döner ve sürüklenir."},
+ arach:{f:arach,hs:5,mag:900,cav:true,pal:[[[4,18,12],[30,85,45],[130,175,70],[240,238,165]],[[6,14,36],[40,95,140],[120,185,210],[225,245,250]],[[6,22,10],[40,95,35],[125,170,60],[215,235,150]],[[2,4,18],[8,16,45],[22,35,80],[60,80,130]]],n:"Arachnoidiscus (merkezi diyatom): silis kabukta 20 ışınsal kaburga, aralarda areola gözenekleri, yarıklı merkez halka ve alttaki kuşak bandı."},
+ sand:{f:sand,bulk:true,hs:300,phs:500,mag:60,pal:[[[30,25,0],[150,130,20],[215,200,60],[250,245,170]],[[30,15,25],[120,80,110],[185,150,180],[240,225,240]],[[5,15,35],[60,100,150],[140,180,215],[235,245,255]],[[40,35,30],[175,165,150],[230,222,210],[255,252,248]],[[8,6,4],[55,45,35],[110,95,70],[190,175,150]],[[40,15,0],[190,100,10],[240,170,50],[255,230,150]],[[0,0,0],[8,8,10],[20,20,25],[40,40,45]]],n:"Mikro kum taneleri: çukurlu ve ışınsal foraminifer kabukları, beyaz benekli yıldız foraminifer, spiral salyangoz kabuğu, mercan parçası ve koyu kayaç tanesi."},
+ stem:{f:stem,fluo:true,hs:8,mag:70,pal:[[[0,10,20],[10,80,110],[60,190,210],[200,255,255]],[[10,10,0],[90,90,10],[210,210,40],[255,255,170]],[[0,15,5],[40,90,30],[150,190,60],[230,250,160]]],n:"Bitki gövdesi enine kesiti (floresan): parlak epidermis, iri korteks hücreleri, dalgalı sklerenkima bandı, küçük floem hücreleri ve iletim boruları. TEM modunda floresan görünüm."},
+ tard:{f:tard,pre:tardPre,anim:true,bulk:true,hs:80,phs:300,mag:140,n:"Tardigrad (su ayısı): enine kıvrımlı gövde, halkalı ağız açıklığı ve pençeli dört çift bacak. Bacaklar sırayla adım atar, gövde yürürken hafifçe sallanır."},
+ vtem:{f:vtem,hs:.05,mag:40000,pal:[[[10,10,10],[90,90,90],[175,175,175],[250,250,250]],[[10,25,45],[50,95,140],[110,160,200],[220,235,250]]],n:"Virüs bulaşmış hücrenin TEM ince kesiti: zarlı veziküller ve boşluklar, ribozom kümeleri; vezikül zarları boyunca dizilmiş ~90 nm virüs partikülleri (Gerçek Renk: mavi)."},
+ trich:{f:trich,pre:trichPre,anim:true,bulk:true,hs:15,phs:40,mag:1000,pal:[[[50,52,65],[130,132,150],[190,190,205],[240,240,248]],[[60,50,25],[150,135,80],[205,190,135],[245,240,210]]],n:"Trichodina (peritrik siliyat, DIC görünüm): kanca biçimli dentikül halkası, ışınsal çizgili kenar zarı ve metakronal dalgayla çırpan siller. Hücre kendi ekseninde döner."},
+ live:{f:livebg,hs:5,mag:400,live:true,n:"Canlı su damlası: yüzen Paramecium, Euglena, amip ve bakteriler. Yakınlaştıkça silleri, vakuolleri ve kamçıları görünür. Gerçek Renk ve TEM ile en iyisi. Canlılar farklı derinliklerde: otomatik odak kapalıyken odak kaydırıcısıyla bulun."},
+ live2:{f:livebg,hs:5,mag:400,live:true,n:"Saman infüzyonu: çok sayıda Paramecium, bakteri, rotifer ve amip."},
+ live3:{f:livebg,hs:5,mag:400,live:true,n:"Deniz planktonu: süzülen diyatomlar ve dönerek yüzen dinoflagellatlar."},
+ live4:{f:livebg,hs:5,mag:300,live:true,n:"Bataklık suyu: Volvox kolonileri, su ayısı (tardigrad), rotifer ve Euglena."}
+};
+
+/* ---------- Durum ve renk haritaları ---------- */
+const S={mode:"SEM",cmap:"gray",spec:"live",mag:1,focus:50,fine:0,stig:0,contrast:1.4,bright:0,kv:10,beam:40,speed:1,x:0,y:0};
+function mk(fn){const a=new Uint8Array(768);for(let i=0;i<256;i++){const c=fn(i/255);a[i*3]=c[0];a[i*3+1]=c[1];a[i*3+2]=c[2]}return a}
+const stops=[[0,[5,10,42]],[.3,[11,79,138]],[.55,[24,181,168]],[.8,[242,201,76]],[1,[255,122,61]]];
+function fc(v){for(let i=1;i<5;i++)if(v<=stops[i][0]){const a=stops[i-1],b=stops[i],f=(v-a[0])/(b[0]-a[0]);return a[1].map((q,n)=>q+(b[1][n]-q)*f)}return stops[4][1]}
+const LUT={gray:mk(v=>[v*255,v*255,v*255]),green:mk(v=>[v*50,v*255,v*85]),fc:mk(fc)};
+// Gerçek renk: örnek türüne göre boyama (TEM: parlak alan boyalı kesit, SEM: doğal tonlu yüzey)
+const TC={para:[[70,28,12],[200,110,40],[40,150,210],[190,235,250]],euglena:[[10,50,15],[40,130,40],[150,200,70],[235,245,200]],
+ bac:[[60,20,70],[150,60,150],[205,150,200],[245,225,240]],pollen:[[80,40,5],[190,120,20],[235,200,90],[250,240,200]],
+ diatom:[[50,40,10],[160,120,30],[110,180,150],[225,245,235]],rbc:[[100,10,15],[190,40,50],[230,110,110],[250,225,220]],
+ virus:[[20,20,50],[60,90,170],[150,180,230],[240,245,255]],yeast:[[60,30,70],[140,70,150],[210,170,205],[248,240,245]],
+ asper:[[10,20,110],[30,70,170],[120,190,200],[235,245,215]],onion:[[90,30,110],[190,130,190],[235,215,225],[248,240,225]],
+ elodea:[[10,70,20],[70,160,50],[170,215,150],[225,245,225]],epi:[[70,15,120],[130,70,190],[190,160,225],[245,235,248]],
+ petri:[[50,15,5],[150,70,35],[215,160,130],[250,240,235]],live:[[60,70,60],[150,185,170],[195,225,225],[230,245,245]],
+ leaf:[[15,60,10],[60,140,30],[160,205,100],[240,250,228]],stoma:[[20,60,10],[90,150,30],[170,210,80],[225,245,190]],
+ rhizo:[[30,20,15],[150,80,50],[60,160,190],[200,235,240]],hyph:[[60,40,15],[150,110,50],[190,180,150],[215,225,235]],
+ golgi:[[20,60,70],[200,110,60],[120,200,170],[220,245,200]],anthead:[[25,12,5],[110,55,25],[190,120,70],[240,205,160]],
+ mwing:[[40,30,20],[110,90,70],[190,185,170],[235,235,228]],flyeye:[[30,10,8],[150,40,30],[220,120,80],[250,220,190]],
+ bfly:[[20,15,40],[40,80,170],[200,120,40],[245,220,150]],
+ live2:[[70,50,20],[170,140,80],[215,195,140],[245,235,200]],live3:[[20,40,70],[90,150,190],[160,210,230],[220,242,250]],live4:[[40,60,30],[120,160,90],[180,215,150],[225,242,205]]};
+const TCC={};
+function stopLut(st){const P=[0,.35,.7,1];return mk(v=>{for(let i=1;i<4;i++)if(v<=P[i]){const f=(v-P[i-1])/(P[i]-P[i-1]);return st[i-1].map((q,n)=>q+(st[i][n]-q)*f)}return st[3]})}
+function getLut(){
+ if(S.cmap!=="true")return LUT[S.cmap];
+ const key=S.spec+S.mode;
+ if(!TCC[key]){const t=TC[S.spec]||TC.live,st=S.mode==="TEM"?t:[[8,8,12],t[1],t[2],t[3]],P=[0,.35,.7,1];
+  TCC[key]=mk(v=>{for(let i=1;i<4;i++)if(v<=P[i]){const f=(v-P[i-1])/(P[i]-P[i-1]);return st[i-1].map((q,n)=>q+(st[i][n]-q)*f)}return st[3]})}
+ return TCC[key];
+}
+
+/* ---------- Görüntü motoru ---------- */
+const Cb=new Float32Array(W*H),Hb=new Float32Array(W*H),Tb=new Float32Array(W*H),Vb=new Float32Array(W*H),Tm=new Float32Array(W*H),Base=new Float32Array(W*H);
+let sharp=100,dirty=true;
+function blur1(src,dst,r,horiz){            // kutu bulanıklığı (odak/astigmat)
+ r=Math.round(r);if(r<1){dst.set(src);return}
+ const n=2*r+1,len=horiz?W:H,cnt=horiz?H:W,st=horiz?1:W,ls=horiz?W:1;
+ for(let a=0;a<cnt;a++){const b=a*ls;let s=0;
+  for(let q=-r;q<=r;q++)s+=src[b+cl(q,0,len-1)*st];
+  for(let q=0;q<len;q++){dst[b+q*st]=s/n;s+=src[b+Math.min(len-1,q+r+1)*st]-src[b+Math.max(0,q-r)*st]}}}
+const fovOf=()=>120000/S.mag;                // monitör genişliği 120 mm varsayımı
+function temCal(sp){                        // TEM pozlama kalibrasyonu: örneğin zemini açık, yoğun yapıları koyu göster
+ if(sp._cal)return sp._cal;
+ if(sp.live)return sp._cal=[0,1];
+ const fov=120000/sp.mag,n=100,m=75,px=fov/n,tk=sp.tk||1,A=[];
+ for(let j=0;j<m;j++)for(let i=0;i<n;i++){sp.f((i-n/2)*px,(j-m/2)*px,px);A.push(ot*tk)}
+ A.sort((a,b)=>a-b);const b=A[Math.floor(A.length*.05)]*.95,F=A.filter(v=>v>b+1e-3);
+ if(F.length<50)return sp._cal=[0,1];
+ const mean=f=>{let s=0;for(const v of F)s+=Math.exp(-(v-b)*17*f);return .95*s/F.length};
+ let lo=.02,hi=6;for(let it=0;it<30;it++){const md=(lo+hi)/2;if(mean(md)>.45)lo=md;else hi=md}   // yapı içi ortalama geçirgenlik ≈ %45
+ const p97=A[Math.floor(A.length*.97)]-b,fMax=p97>1e-3?2.07/(17*p97):6;   // en yoğun %3: geçirgenlik ≥ %12 (simsiyah olmasın)
+ return sp._cal=[b,Math.min((lo+hi)/2,fMax)];
+}
+function render(){
+ const sp=SP[S.spec],fov=fovOf(),px=fov/W,tk=sp.tk||1;if(sp.pre)sp.pre();
+ for(let j=0,k=0;j<H;j++)for(let i=0;i<W;i++,k++){omat=0;sp.f(S.x+(i-W/2)*px,S.y+(j-H/2)*px,px);Hb[k]=oh;Tb[k]=ot*tk;Cb[k]=omat}
+ if(S.mode==="SEM"){
+  const sw=cl(1.25-S.kv/38,.35,1);          // düşük kV: yüzey duyarlı, yüksek kV: derinlik karışır
+  const hk=sp.hs/(2*px),cav=!!sp.cav;
+  for(let j=0,k=0;j<H;j++)for(let i=0;i<W;i++,k++){
+   const gx=(Hb[Math.min(k+1,W*H-1)]-Hb[Math.max(k-1,0)])*hk,gy=(Hb[Math.min(k+W,W*H-1)]-Hb[Math.max(k-W,0)])*hk;
+   const sl=Math.hypot(gx,gy),shade=.5+.5*Math.tanh(-1.3*(.7*gx+.7*gy));   // yanal (grazing) aydınlatma
+   const surf=.55*shade+.65*(1-Math.exp(-sl*1.1));                          // kenar parlaması
+   const vol=.55*Hb[k]+.35*Tb[k];
+   Vb[k]=sw*surf+(1-sw)*vol+.04;if(cav)Vb[k]*=.3+.7*sm(.36,.48,Hb[k]);}
+ }else if(sp.fluo){                          // floresan kesit: duvarlar ışıma yapar
+  for(let k=0;k<W*H;k++)Vb[k]=.03+.92*Tb[k];
+ }else if(sp.bulk){                          // kalın (opak) numune: TEM'de içi görünmez, yansıyan ışıkla fotoğraf görünümü
+  const hk=(sp.phs||sp.hs)/(2*px);
+  for(let j=0,k=0;j<H;j++)for(let i=0;i<W;i++,k++){
+   const gx=(Hb[Math.min(k+1,W*H-1)]-Hb[Math.max(k-1,0)])*hk,gy=(Hb[Math.min(k+W,W*H-1)]-Hb[Math.max(k-W,0)])*hk;
+   const nz=1/Math.sqrt(1+gx*gx+gy*gy),df=Math.max(0,(.4*gx+.5*gy+.77)*nz),rim=1-nz;
+   Vb[k]=(.04+.72*df+.45*Math.pow(df,30)+.22*rim)*(.12+.88*sm(.05,.4,Hb[k]))}
+ }else{
+  const c=temCal(sp),mu=3.4*Math.pow(100/S.kv,.7)*c[1];   // yüksek kV: daha saydam, düşük kontrast
+  for(let k=0;k<W*H;k++)Vb[k]=.95*Math.exp(-Math.max(0,Tb[k]-c[0])*mu);
+ }
+ for(let k=0;k<W*H;k++)Vb[k]=(Vb[k]-.5)*S.contrast+.5+S.bright;
+ const lm=Math.max(.3,1+.5*Math.log10(S.mag/100)),bl=auto?0:Math.abs(S.focus+S.fine*.4-50)*.14*lm,sg=auto?0:S.stig;
+ blur1(Vb,Tm,bl+Math.max(0,sg)*3,true);blur1(Tm,Base,bl+Math.max(0,-sg)*3,false);
+ sharp=Math.round(cl(100-bl*12-Math.abs(sg)*25,0,100));
+}
+// ön hesaplı gürültü tablosu
+const NL=65536,NZ=new Float32Array(NL);for(let i=0;i<NL;i++)NZ[i]=Math.random()+Math.random()+Math.random()-1.5;
+const off=document.createElement("canvas");off.width=W;off.height=H;
+const octx=off.getContext("2d"),img=octx.createImageData(W,H),dd=img.data;
+const cv=$("#view"),ctx=cv.getContext("2d");
+
+/* ---------- Siller (animasyonlu) ---------- */
+const cil=[];
+(function(){const N=210;
+ const P=th=>{const u=Math.cos(th),v=pw(u)*Math.sin(th),a=u*PA;return[a*PC-v*PS,a*PS+v*PC]};
+ for(let i=0;i<N;i++){const th=i/N*6.2832,p=P(th),a=P(th-.01),b=P(th+.01);
+  let nx=b[1]-a[1],ny=-(b[0]-a[0]);const l=Math.hypot(nx,ny)||1;nx/=l;ny/=l;
+  if(nx*p[0]+ny*p[1]<0){nx=-nx;ny=-ny}
+  cil.push({x:p[0],y:p[1],a:Math.atan2(ny,nx),ph:th*5})}})();
+function drawCilia(t,k){
+ const L=10*k;if(L<2)return;
+ const c=getLut(),tem=S.mode==="TEM",idx=(tem?.15:.85)*255|0;
+ ctx.strokeStyle=`rgba(${c[idx*3]},${c[idx*3+1]},${c[idx*3+2]},${Math.max(.2,(tem?.5:.8)*(1-(100-sharp)/130))})`;
+ ctx.lineWidth=Math.max(.8,.35*k);ctx.lineCap="round";ctx.beginPath();
+ for(const c of cil){
+  const sx=(c.x-S.x)*k+DW/2,sy=(c.y-S.y)*k+DH/2;
+  if(sx<-L||sx>DW+L||sy<-L||sy>DH+L)continue;
+  const w=Math.sin(t*.007+c.ph),a=c.a+.45*w,a2=a+.6*Math.sin(t*.007+c.ph+1.2);
+  const mx=sx+Math.cos(a)*L*.55,my=sy+Math.sin(a)*L*.55;
+  ctx.moveTo(sx,sy);ctx.quadraticCurveTo(mx,my,mx+Math.cos(a2)*L*.5,my+Math.sin(a2)*L*.5)}
+ ctx.stroke();
+}
+/* ---------- Ölçek çubuğu ve bilgi ---------- */
+const NICE=[.05,.1,.2,.5,1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,20000];
+const lenTxt=l=>l<1?Math.round(l*1000)+" nm":l>=1000?l/1000+" mm":l+" µm";
+const magTxt=m=>m>=1000?(m/1000).toFixed(m>=10000?0:1)+"k×":Math.round(m)+"×";
+function scaleBar(){const fov=fovOf();let l=NICE[0];for(const n of NICE)if(n<=fov*.22)l=n;return[l,l*DW/fov]}
+function info(){
+ const fov=fovOf(),[l]=scaleBar(),sp=S.mode==="SEM"?"SE2 (yüzey)":"Parlak alan";
+ $("#iMode").textContent=S.mode+" · "+sp;$("#iKv").textContent=S.kv.toFixed(0)+" kV";
+ $("#iMag").textContent=magTxt(S.mag);$("#iPos").textContent="X "+S.x.toFixed(1)+" µm  Y "+S.y.toFixed(1)+" µm";
+ $("#iScale").textContent="Ölçek çubuğu: "+lenTxt(l);$("#iFov").textContent="Görüş alanı: "+(fov>=1000?(fov/1000).toFixed(1)+" mm":fov>=1?fov.toFixed(1)+" µm":(fov*1000).toFixed(0)+" nm");
+ $("#iSharp").textContent="Netlik: %"+sharp;$("#o_mag").textContent=magTxt(S.mag);
+ $("#qmag").value=$("#mag").value=1000*Math.log10(S.mag)/5;$("#q_mag").textContent=magTxt(S.mag);   // mobil hızlı kontroller eşzamanlı
+ $("#qfocus").value=S.focus;$("#q_focus").textContent=S.focus.toFixed(0);$("#qfine").value=S.fine;$("#q_fine").textContent=S.fine.toFixed(1);
+ $("#note").textContent=SP[S.spec].n+(S.mode==="SEM"?" Görünüm: yüzey topografyası.":" Görünüm: elektron geçirgenliği (koyu = yoğun).");
+}
+/* ---------- Ana döngü ---------- */
+let last=0,minDt=0,lastInfo=0,lastBg=0,lastAnim=0,rT=50;
+function frame(ts){
+ requestAnimationFrame(frame);
+ const t0=performance.now(),fr=ts-last;if(fr<Math.max(minDt,(SP[S.spec].live||SP[S.spec].anim)?33:60)&&!dirty)return;last=ts;
+ if(SP[S.spec].live)simLive(Math.min(fr,100)/1000,Math.min(fr,100)/1000*S.speed);
+ if(SP[S.spec].anim){TT+=Math.min(fr,100)/1000*S.speed;if(ts-lastAnim>Math.max(66,rT*1.4)){dirty=true;lastAnim=ts}}   // canlı numune: zamanla yeniden çiz
+ if(dirty){const r0=performance.now();render();rT=rT*.7+(performance.now()-r0)*.3;dirty=false}
+ const spc=SP[S.spec],pal=S.cmap==="true"&&spc.pal?(spc._pl||(spc._pl=spc.pal.map(stopLut))):null;
+ const lut=getLut(),sig=S.mode==="SEM"?.32/Math.pow(1+S.beam*.06,.7):.05,o=(Math.random()*NL)|0,sb=(ts/18)%H;
+ for(let j=0,k=0;j<H;j++){
+  const rn=(Math.random()-.5)*sig*.5+(Math.abs(j-sb)<2?.04:0);
+  for(let i=0;i<W;i++,k++){
+   const v=Base[k]+NZ[(k+o)&65535]*sig+rn,q=(cl(v)*255|0)*3,p=k*4;
+   if(pal){const A=pal[Cb[k]|0]||pal[0];dd[p]=A[q];dd[p+1]=A[q+1];dd[p+2]=A[q+2]}else{dd[p]=lut[q];dd[p+1]=lut[q+1];dd[p+2]=lut[q+2]}dd[p+3]=255}}
+ octx.putImageData(img,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(off,0,0,DW,DH);
+ const k=DW/fovOf();
+ if(S.spec==="para")drawCilia(ts,k);
+ if(S.spec==="euglena")drawFlag(ts,k);
+ if(SP[S.spec].live)drawLive(ts,k);
+ const g=ctx.createRadialGradient(DW/2,DH/2,DH*.45,DW/2,DH/2,DW*.62);   // vinyet
+ g.addColorStop(0,"rgba(0,0,0,0)");g.addColorStop(1,"rgba(0,0,0,.45)");ctx.fillStyle=g;ctx.fillRect(0,0,DW,DH);
+ if(mask){ctx.save();ctx.fillStyle="#000";ctx.beginPath();ctx.rect(0,0,DW,DH);ctx.arc(DW/2,DH/2,DH/2-6,0,6.2832,true);ctx.fill("evenodd");ctx.restore()}   // gözlem merceği maskesi
+ const[l,bp]=scaleBar();
+ ctx.fillStyle="rgba(0,0,0,.55)";ctx.fillRect(14,DH-48,bp+28,34);
+ ctx.fillStyle="#fff";ctx.fillRect(28,DH-26,bp,4);ctx.font="13px ui-monospace,Consolas,monospace";ctx.fillText(lenTxt(l),28,DH-32);
+ ctx.fillStyle="rgba(0,0,0,.55)";ctx.fillRect(DW-228,DH-34,214,22);ctx.fillStyle="#fff";
+ ctx.fillText(S.mode+"  "+S.kv.toFixed(0)+" kV  "+magTxt(S.mag),DW-220,DH-18);
+ if(ts-lastInfo>250){lastInfo=ts;info()}
+ minDt=minDt*.9+Math.min(120,(performance.now()-t0)*1.2)*.1;   // yavaş cihazda kare hızını otomatik düşür
+}
+/* ---------- Kontrol paneli ---------- */
+const SL=[["focus","Odak","0","100","1",v=>v.toFixed(0)],["fine","İnce odak","-10","10","0.1",v=>v.toFixed(1)],["stig","Stigmator","-1","1","0.01",v=>v.toFixed(2)],
+ ["contrast","Kontrast","0.5","2.5","0.01",v=>v.toFixed(2)],["bright","Parlaklık","-0.3","0.3","0.01",v=>v.toFixed(2)],
+ ["kv","Hızlanma gerilimi (kV)","1","30","1",v=>v.toFixed(0)],["beam","Demet akımı (pA)","1","100","1",v=>v.toFixed(0)],["speed","Canlı hareket hızı","0","3","0.1",v=>v.toFixed(1)]];
+const FM={};
+$("#sl").innerHTML=SL.map(s=>{FM[s[0]]=s[5];return`<div class="row"><label for="${s[0]}"><span>${s[1]}</span><output id="o_${s[0]}">${s[5](S[s[0]])}</output></label><input type="range" id="${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="${S[s[0]]}"></div>`}).join("");
+SL.forEach(s=>$("#"+s[0]).addEventListener("input",e=>{S[s[0]]=parseFloat(e.target.value);$("#o_"+s[0]).textContent=s[5](S[s[0]]);dirty=true}));
+const magFromSlider=v=>Math.pow(10,5*v/1000);
+function setMag(m){S.mag=cl(m,1,100000);$("#mag").value=1000*Math.log10(S.mag)/5;dirty=true}
+$("#mag").addEventListener("input",e=>{S.mag=magFromSlider(+e.target.value);dirty=true});
+$("#quick").innerHTML=[1,10,100,500,2000,10000,50000,100000].map(m=>`<button data-m="${m}">${magTxt(m)}</button>`).join("");
+$("#quick").addEventListener("click",e=>{if(e.target.dataset.m)setMag(+e.target.dataset.m)});
+document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{
+ S.mode=b.dataset.mode;document.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("on",x===b));
+ const kv=$("#kv"),tem=S.mode==="TEM";kv.min=tem?40:1;kv.max=tem?200:30;S.kv=tem?120:10;kv.value=S.kv;$("#o_kv").textContent=S.kv;
+ S.contrast=tem?1.3:1.4;$("#contrast").value=S.contrast;$("#o_contrast").textContent=S.contrast.toFixed(2);dirty=true}));
+$("#cmap").addEventListener("change",e=>{S.cmap=e.target.value});
+function scatter(){                        // tabla rastgele konumda başlar: numuneyi kullanıcı arar ("Merkeze al" ile ortalanır)
+ const f=120000/SP[S.spec].mag,a=Math.random()*6.283,d=f*(.9+.8*Math.random());S.x=Math.cos(a)*d;S.y=Math.sin(a)*d;dirty=true}
+$("#spec").addEventListener("change",e=>{S.spec=e.target.value;scatter();setMag(autoZoom?SP[S.spec].mag:1);
+ if(SP[S.spec].live)loadSample(S.spec);follow=-1;$("#follow").textContent="Canlıyı takip et";$("#follow").classList.remove("on")});
+const FN={p:"Paramecium",u:"Euglena",a:"Amip",v:"Volvox",r:"Rotifer",t:"Su ayısı",d:"Diyatom",f:"Dinoflagellat"};
+// Otomatik odak: açıkken her şey net; kapalıyken odak düzlemini kendiniz bulursunuz
+function setSl(k,v){S[k]=v;$("#"+k).value=v;$("#o_"+k).textContent=FM[k](v)}
+let auto=true;
+function setAuto(a){
+ auto=a;
+ if(a){setSl("focus",50);setSl("fine",0);setSl("stig",0)}
+ else{setSl("focus",cl(50+(Math.random()<.5?-1:1)*(14+Math.random()*18),0,100));setSl("fine",0)}
+ for(const id of["focus","fine","stig","qfocus","qfine"])$("#"+id).disabled=a;
+ for(const id of["auto","qauto"]){const b=$("#"+id);b.textContent="Otomatik odak: "+(a?"Açık":"Kapalı");b.classList.toggle("on",a)}
+ dirty=true;
+}
+$("#auto").addEventListener("click",()=>setAuto(!auto));$("#qauto").addEventListener("click",()=>setAuto(!auto));
+for(const k of["focus","fine"])$("#q"+k).addEventListener("input",e=>{const m=$("#"+k);m.value=e.target.value;m.dispatchEvent(new Event("input"))});
+$("#qmag").addEventListener("input",e=>{S.mag=magFromSlider(+e.target.value);dirty=true});
+setAuto(false);
+$("#follow").addEventListener("click",e=>{      // canlıyı sahnede takip et
+ if(!SP[S.spec].live){S.spec="live";$("#spec").value="live";loadSample("live");S.x=S.y=0;setMag(autoZoom?400:1)}
+ follow=follow>=ORG.filter(o=>o.type!=="k").length-1?-1:follow+1;
+ e.target.textContent=follow<0?"Canlıyı takip et":"Takip: "+FN[ORG[follow].type]+" "+(follow+1);e.target.classList.toggle("on",follow>=0);
+ if(follow>=0&&autoZoom&&S.mag<1000)setMag(1200);dirty=true});
+// Otomatik yakınlaşma: kapalıyken büyütmeyi sadece siz değiştirirsiniz
+let autoZoom=false;
+$("#azoom").addEventListener("click",e=>{autoZoom=!autoZoom;e.target.textContent="Otomatik yakınlaşma: "+(autoZoom?"Açık":"Kapalı");e.target.classList.toggle("on",autoZoom);if(!autoZoom)setMag(1)});
+let mask=false;
+$("#mask").addEventListener("click",e=>{mask=!mask;e.target.classList.toggle("on",mask)});
+$("#center").addEventListener("click",()=>{S.x=S.y=0;dirty=true});
+// tabla sürükleme ve tekerlek ile yakınlaştırma
+let drag=null;
+cv.addEventListener("pointerdown",e=>{follow=-1;$("#follow").textContent="Canlıyı takip et";$("#follow").classList.remove("on");drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});
+cv.addEventListener("pointerup",()=>drag=null);
+cv.addEventListener("pointermove",e=>{if(!drag)return;const f=fovOf()/cv.getBoundingClientRect().width;
+ S.x=cl(S.x-(e.clientX-drag[0])*f,-600,600);S.y=cl(S.y-(e.clientY-drag[1])*f,-600,600);drag=[e.clientX,e.clientY];dirty=true});
+cv.addEventListener("wheel",e=>{e.preventDefault();setMag(S.mag*(e.deltaY<0?1.15:1/1.15))},{passive:false});
+// anlık görüntü
+$("#shot").addEventListener("click",()=>{
+ const url=cv.toDataURL("image/png");$("#snapImg").src=url;$("#snap").style.display="flex";
+ try{const a=document.createElement("a");a.href=url;a.download=`${S.mode}_${S.spec}_${magTxt(S.mag)}.png`;a.click()}catch(_){}});
+$("#snapClose").addEventListener("click",()=>$("#snap").style.display="none");
+scatter();setMag(1);requestAnimationFrame(frame);
+</script></body></html>
